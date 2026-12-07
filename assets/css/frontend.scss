@@ -67,6 +67,8 @@ $contentbg: 		#fff; 										/* Content BG - Tabs (active state) */
 		list-style: none outside !important;
 		padding-left: 0 !important;
 		margin-left: 0 !important;
+
+		@include no-list-marker();
 	}
 
 	&.job-manager-message {
@@ -405,6 +407,8 @@ div.job_listings {
 			float: left;
 			line-height: 1em;
 			color: $subtext;
+
+			@include no-list-marker();
 		}
 
 		.job-type {
@@ -662,6 +666,8 @@ div.job_listings {
 			padding: 0.5em 1em;
 			float: left;
 			border-right: 1px solid #eee;
+
+			@include no-list-marker();
 
 			&:last-child {
 				border-right: 0;

@@ -25,6 +25,15 @@ $subtext: #767676; /* small, breadcrumbs etc — WCAG AA-compliant muted text */
 	@include clearfix();
 }
 
+// Hide a list item marker that a theme adds with `li::marker` content.
+// `list-style: none` alone does not remove a marker whose content is set.
+@mixin no-list-marker() {
+
+	&::marker {
+		content: "";
+	}
+}
+
 @mixin border_radius($radius:4px) {
 	-webkit-border-radius: $radius;
 	border-radius: $radius;
