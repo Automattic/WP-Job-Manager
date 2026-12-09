@@ -209,6 +209,26 @@ class WP_Job_Manager {
 			'<code>wp-job-manager-submitting-job-key</code>'
 		);
 
+		$content .= "\n\n" . sprintf(
+			// translators: Placeholder %s is the name of a cookie used in WP Job Manager.
+			__(
+				'When a visitor who is not logged in uploads a file through a form, this site adds the %s cookie
+				for one day, to tie the upload to that visitor.',
+				'wp-job-manager'
+			),
+			'<code>wp-job-manager-uploaded-files-key</code>'
+		);
+
+		$content .= "\n\n" . sprintf(
+			// translators: Placeholder %s is the name of a cookie used in WP Job Manager.
+			__(
+				'When a guest opens a link sent to them by this site, this site adds the %s cookie for one day,
+				to keep them signed in as that guest.',
+				'wp-job-manager'
+			),
+			'<code>jm-guest-user</code>'
+		);
+
 		wp_add_privacy_policy_content(
 			'WP Job Manager',
 			wp_kses_post( wpautop( $content, false ) )
