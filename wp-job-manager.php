@@ -10,7 +10,7 @@
  * Requires PHP: 7.4
  * Text Domain: wp-job-manager
  * Domain Path: /languages/
- * License: GPLv3
+ * License: GPL-2.0-or-later
  *
  * @package wp-job-manager
  */
