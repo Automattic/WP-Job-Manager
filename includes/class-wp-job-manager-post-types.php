@@ -633,13 +633,26 @@ class WP_Job_Manager_Post_Types {
 	 * @param string $post_content Post content to filter.
 	 */
 	public static function output_kses_post( $post_content ) {
-		$post_content = wp_kses( $post_content, self::kses_allowed_html() );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
+		echo self::kses_listing_html( $post_content, self::kses_allowed_html() );
+	}
 
-		// The HTML filter in WordPress 7.2 drops the zero from an encoded bracket, which makes it one that
-		// WordPress turns back into a bracket while it expands shortcodes. See encode_brackets().
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered above.
-		echo strtr(
-			$post_content,
+	/**
+	 * Filters HTML that holds text from a listing, for printing. Use this in place of wp_kses() and
+	 * wp_kses_post() after text was prepared with encode_brackets().
+	 *
+	 * The HTML filter in WordPress 7.2 drops the zero from an encoded bracket, which makes it one that
+	 * WordPress turns back into a bracket while it expands shortcodes. See encode_brackets().
+	 *
+	 * @since $$next-version$$
+	 *
+	 * @param string       $html         HTML to filter.
+	 * @param array|string $allowed_html Allowed HTML, as for wp_kses(). Defaults to what posts allow.
+	 * @return string
+	 */
+	public static function kses_listing_html( $html, $allowed_html = 'post' ) {
+		return strtr(
+			wp_kses( $html, $allowed_html ),
 			[
 				'&#91;' => '&#091;',
 				'&#93;' => '&#093;',

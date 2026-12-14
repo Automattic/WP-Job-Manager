@@ -49,8 +49,8 @@ shortcodes, blocks, and media.
   (`WP_Job_Manager_Post_Types::encode_brackets()`). WordPress uses the unpadded form as its
   own placeholder while it expands shortcodes and turns it back into a bracket afterwards,
   so text encoded that way does not stay encoded. The HTML filter in WordPress 7.2 rewrites the
-  padded form to the unpadded one, so descriptions are encoded again after it
-  (`WP_Job_Manager_Post_Types::output_kses_post()`).
+  padded form to the unpadded one, so listing text is printed through
+  `WP_Job_Manager_Post_Types::kses_listing_html()` and not `wp_kses_post()`.
 - Inside HTML tags, brackets are percent-encoded instead
   (`restrict_content_html()`). A character reference only holds in text: the HTML filter
   decodes attribute values and writes them back, and WordPress expands shortcodes it finds
