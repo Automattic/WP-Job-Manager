@@ -586,7 +586,10 @@ class Job_Dashboard_Shortcode {
 		if ( 'publish' === $job->post_status && ! empty( $expiration ) ) {
 
 			// translators: Placeholder is the expiration date of the job listing.
-			echo '<div class="job-expires"><small>' . UI_Elements::rel_time( $expiration, __( 'Expires in %s', 'wp-job-manager' ) ) . '</small></div>';
+			$expires = UI_Elements::rel_time( $expiration, __( 'Expires in %s', 'wp-job-manager' ) );
+
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by UI_Elements.
+			echo '<div class="job-expires"><small>' . $expires . '</small></div>';
 		}
 	}
 
@@ -617,7 +620,7 @@ class Job_Dashboard_Shortcode {
 
 		?>
 		<div class="jm-ui-row">
-			<?php echo UI_Elements::icon( 'location' ); ?>
+			<?php echo UI_Elements::icon( 'location' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by UI_Elements. ?>
 			<?php echo esc_html( $location ); ?>
 		</div>
 		<?php
@@ -661,7 +664,7 @@ class Job_Dashboard_Shortcode {
 			return;
 		}
 
-		echo UI_Elements::button(
+		$button = UI_Elements::button(
 			[
 				'label' => $action['label'],
 				'url'   => $action['url'],
@@ -669,6 +672,9 @@ class Job_Dashboard_Shortcode {
 			],
 			'jm-ui-button--outline'
 		);
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by UI_Elements.
+		echo $button;
 	}
 
 	/**

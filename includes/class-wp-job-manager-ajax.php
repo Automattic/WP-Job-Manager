@@ -340,7 +340,9 @@ class WP_Job_Manager_Ajax {
 			'files' => [],
 		];
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- See above: the form may be cached.
 		if ( ! empty( $_FILES ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- See above: the form may be cached.
 			foreach ( $_FILES as $file_key => $file ) {
 				$files_to_upload = job_manager_prepare_uploaded_files( $file );
 				foreach ( $files_to_upload as $file_to_upload ) {
@@ -434,7 +436,7 @@ class WP_Job_Manager_Ajax {
 
 		if ( empty( $users ) ) {
 			$search_args = [
-				'exclude'        => $exclude,
+				'exclude'        => $exclude, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A short list of users.
 				'search'         => '*' . esc_attr( $term ) . '*',
 				'search_columns' => [ 'user_login', 'user_email', 'user_nicename', 'display_name' ],
 				'number'         => $per_page,

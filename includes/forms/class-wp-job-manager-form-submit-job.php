@@ -466,7 +466,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	protected function validate_fields( $values ) {
 		$attachment_validation = $this->validate_attachment_ownership( $values );
 		if ( is_wp_error( $attachment_validation ) ) {
-			throw new Exception( $attachment_validation->get_error_message() );
+			throw new Exception( $attachment_validation->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 		}
 
 		foreach ( $this->fields as $group_key => $group_fields ) {
@@ -517,7 +517,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 								$baseurl = wp_upload_dir()['baseurl'];
 
 								if ( $reject_external_files && 0 !== strpos( $file_url, $baseurl ) ) {
-									throw new Exception( __( 'Invalid image path.', 'wp-job-manager' ) );
+									throw new Exception( __( 'Invalid image path.', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 								}
 							}
 
@@ -529,7 +529,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 
 								if ( ! is_numeric( $file_url ) && $file_info && ! in_array( $file_info['type'], $field['allowed_mime_types'], true ) ) {
 									// translators: Placeholder %1$s is field label; %2$s is the file mime type; %3$s is the allowed mime-types.
-									throw new Exception( sprintf( __( '"%1$s" (filetype %2$s) needs to be one of the following file types: %3$s', 'wp-job-manager' ), $field['label'], $file_info['ext'], implode( ', ', array_keys( $field['allowed_mime_types'] ) ) ) );
+									throw new Exception( sprintf( __( '"%1$s" (filetype %2$s) needs to be one of the following file types: %3$s', 'wp-job-manager' ), $field['label'], $file_info['ext'], implode( ', ', array_keys( $field['allowed_mime_types'] ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 								}
 							}
 
@@ -539,7 +539,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 							}
 							$file_url = esc_url( $file_url, [ 'http', 'https' ] );
 							if ( empty( $file_url ) ) {
-								throw new Exception( __( 'Invalid attachment provided.', 'wp-job-manager' ) );
+								throw new Exception( __( 'Invalid attachment provided.', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 							}
 						}
 					}
@@ -585,18 +585,18 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 				switch ( $allowed_application_method ) {
 					case 'email':
 						if ( ! $is_valid || ! is_email( $values['job']['application'] ) ) {
-							throw new Exception( __( 'Please enter a valid application email address', 'wp-job-manager' ) );
+							throw new Exception( __( 'Please enter a valid application email address', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 						}
 						break;
 					case 'url':
 						if ( ! $is_valid || ! filter_var( $values['job']['application'], FILTER_VALIDATE_URL ) ) {
-							throw new Exception( __( 'Please enter a valid application URL', 'wp-job-manager' ) );
+							throw new Exception( __( 'Please enter a valid application URL', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 						}
 						break;
 					default:
 						if ( ! is_email( $values['job']['application'] ) ) {
 							if ( ! $is_valid || ! filter_var( $values['job']['application'], FILTER_VALIDATE_URL ) ) {
-								throw new Exception( __( 'Please enter a valid application email address or URL', 'wp-job-manager' ) );
+								throw new Exception( __( 'Please enter a valid application email address or URL', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 							}
 						}
 						break;

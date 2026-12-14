@@ -10,6 +10,10 @@
  * @version     1.25.3
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
 /**
  * Gets and includes template files.
  *
@@ -942,6 +946,7 @@ function the_company_logo( $size = 'thumbnail', $default = null, $post = null ) 
 	$logo = get_the_company_logo( $post, $size );
 
 	if ( has_post_thumbnail( $post ) ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
 		echo '<img class="company_logo" src="' . esc_url( $logo ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 
 		// Before 1.24.0, logo URLs were stored in post meta.
@@ -949,10 +954,13 @@ function the_company_logo( $size = 'thumbnail', $default = null, $post = null ) 
 		if ( 'full' !== $size ) {
 			$logo = job_manager_get_resized_image( $logo, $size );
 		}
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
 		echo '<img class="company_logo" src="' . esc_url( $logo ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 	} elseif ( $default ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
 		echo '<img class="company_logo" src="' . esc_url( $default ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 	} else {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
 		echo '<img class="company_logo" src="' . esc_url( apply_filters( 'job_manager_default_company_logo', JOB_MANAGER_PLUGIN_URL . '/assets/images/company.png' ) ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 	}
 }
