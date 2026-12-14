@@ -3,7 +3,7 @@
   "description": "WP Job Manager is a lightweight job listing plugin for adding job-board like functionality to your WordPress site. Being shortcode based, it can work with any theme and is really simple to setup.",
   "homepage"   : "http://wpjobmanager.com/",
   "type"       : "wordpress-plugin",
-  "license"    : "GPL-2.0-or-later",
+  "license"    : "GPL-3.0+",
   "require-dev"    : {
     "php": "^7.4 || ^8.0",
     "phpunit/phpunit": "^9.0",
