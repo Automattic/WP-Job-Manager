@@ -1,0 +1,7 @@
+{
+	"core": null,
+	"plugins": [ "./build/wp-job-manager", "https://downloads.wordpress.org/plugin/plugin-check.zip" ],
+	"port": 8895,
+	"testsEnvironment": false,
+	"phpVersion": "8.3"
+}
