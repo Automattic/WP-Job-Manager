@@ -832,7 +832,7 @@ abstract class WP_Job_Manager_Form {
 				);
 
 				if ( is_wp_error( $uploaded_file ) ) {
-					throw new Exception( $uploaded_file->get_error_message() );
+					throw new Exception( $uploaded_file->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 				} else {
 					$file_urls[] = $uploaded_file->url;
 				}

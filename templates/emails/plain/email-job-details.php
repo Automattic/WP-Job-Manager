@@ -25,6 +25,7 @@ if ( ! empty( $fields ) ) {
 		$label = wp_specialchars_decode( wp_strip_all_tags( $field['label'] ), ENT_QUOTES );
 		$value = wp_specialchars_decode( wp_strip_all_tags( $field['value'] ), ENT_QUOTES );
 
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain text, see above.
 		echo $label . ': ' . $value;
 		if ( ! empty( $field['url'] ) ) {
 			// esc_url() would encode `&` as `&#038;`, breaking the link.

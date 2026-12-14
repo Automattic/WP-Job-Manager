@@ -943,20 +943,11 @@ class WP_Test_WP_Job_Manager_Post_Types extends WPJM_BaseTest {
 		while ( $jobs->have_posts() ) {
 			$jobs->the_post();
 
-			if ( function_exists('wp_robots') ) {
-				$instance->noindex_expired_filled_job_listings();
-				ob_start();
-				$wp_robots = wp_robots();
-				$result = ob_get_clean();
-				$this->assertNotFalse( strpos( $result, 'noindex' ) );
-			} else {
-				$desired_result = $this->get_wp_no_robots();
-				$post = get_post();
-				ob_start();
-				$instance->noindex_expired_filled_job_listings();
-				$result = ob_get_clean();
-				$this->assertEquals( $desired_result, $result );
-			}
+			$instance->noindex_expired_filled_job_listings();
+			ob_start();
+			wp_robots();
+			$result = ob_get_clean();
+			$this->assertStringContainsString( 'noindex', $result );
 		}
 	}
 
@@ -1086,12 +1077,6 @@ class WP_Test_WP_Job_Manager_Post_Types extends WPJM_BaseTest {
 		);
 
 		$this->assertFalse( wpjm_output_job_listing_structured_data( $job_id ) );
-	}
-
-	protected function get_wp_no_robots() {
-		ob_start();
-		wp_no_robots();
-		return ob_get_clean();
 	}
 
 	protected function assertNotHasRssItem( $items, $post_id ) {

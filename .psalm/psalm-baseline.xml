@@ -20,6 +20,21 @@
       <code>string|bool</code>
     </InvalidReturnType>
   </file>
+  <file src="includes/3rd-party/all-in-one-seo-pack.php">
+    <ParadoxicalCondition>
+      <code><![CDATA[! defined( 'ABSPATH' )]]></code>
+    </ParadoxicalCondition>
+  </file>
+  <file src="includes/3rd-party/wp-all-import.php">
+    <ParadoxicalCondition>
+      <code><![CDATA[! defined( 'ABSPATH' )]]></code>
+    </ParadoxicalCondition>
+  </file>
+  <file src="includes/3rd-party/wpml.php">
+    <ParadoxicalCondition>
+      <code><![CDATA[! defined( 'ABSPATH' )]]></code>
+    </ParadoxicalCondition>
+  </file>
   <file src="includes/abstracts/abstract-wp-job-manager-email-template.php">
     <ParadoxicalCondition>
       <code><![CDATA[! defined( 'ABSPATH' )]]></code>
@@ -256,12 +271,6 @@
     <UndefinedPropertyFetch>
       <code><![CDATA[$term->term_id]]></code>
     </UndefinedPropertyFetch>
-  </file>
-  <file src="includes/class-wp-job-manager-usage-tracking-data.php">
-    <InvalidArgument>
-      <code>\WP_Job_Manager_Post_Types::TAX_LISTING_CATEGORY</code>
-      <code>\WP_Job_Manager_Post_Types::TAX_LISTING_TYPE</code>
-    </InvalidArgument>
   </file>
   <file src="includes/class-wp-job-manager-usage-tracking.php">
     <TypeDoesNotContainType>

@@ -7,11 +7,10 @@
  * Author: Automattic
  * Author URI: https://wpjobmanager.com/
  * Requires at least: 6.4
- * Tested up to: 7.2
  * Requires PHP: 7.4
  * Text Domain: wp-job-manager
  * Domain Path: /languages/
- * License: GPL2+
+ * License: GPL-2.0-or-later
  *
  * @package wp-job-manager
  */

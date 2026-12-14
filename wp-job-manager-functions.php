@@ -7,6 +7,10 @@
  * @package wp-job-manager
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
 if ( ! function_exists( 'get_job_listings' ) ) :
 	/**
 	 * Queries job listings with certain criteria and returns them.
@@ -1349,7 +1353,7 @@ function wpjm_get_categories_by_slug( $search_category_slugs, $default_args, $ex
 	$args = [
 		'hide_empty' => false,
 		'slug'       => $search_category_slugs,
-		'exclude'    => $exclude_category_ids,
+		'exclude'    => $exclude_category_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Terms, not posts.
 	];
 
 	$args = wp_parse_args( $args, $default_args );
@@ -1375,7 +1379,7 @@ function job_manager_dropdown_categories( $args = '' ) {
 		'hide_empty'      => 1,
 		'parent'          => '',
 		'child_of'        => 0,
-		'exclude'         => '',
+		'exclude'         => '', // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Terms, not posts.
 		'echo'            => 1,
 		'selected'        => 0,
 		'hierarchical'    => 0,
@@ -1417,7 +1421,7 @@ function job_manager_dropdown_categories( $args = '' ) {
 			'hide_empty'   => $r['hide_empty'],
 			'parent'       => $r['parent'],
 			'child_of'     => $r['child_of'],
-			'exclude'      => $r['exclude'],
+			'exclude'      => $r['exclude'], // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Terms, not posts.
 			'hierarchical' => $r['hierarchical'],
 		];
 

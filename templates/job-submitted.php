@@ -56,8 +56,7 @@ switch ( $job->post_status ) :
 		if ( $job_dashboard_link && empty( $job_dashboard_title ) ) {
 			$job_submitted_content .= wp_kses_post(
 				sprintf(
-					// translators: %1$s is the URL to view the listing; %2$s is
-					// the plural name of the job listing post type
+					// translators: %1$s is the URL to view the listing; %2$s is the plural name of the job listing post type.
 					__( '  <a href="%1$s"> View your %2$s</a>', 'wp-job-manager' ),
 					$job_dashboard_link,
 					esc_html( $wp_post_types[\WP_Job_Manager_Post_Types::PT_LISTING ]->labels->name )
@@ -66,7 +65,7 @@ switch ( $job->post_status ) :
 		} elseif ( $job_dashboard_link && $job_dashboard_title ) { // If there is both a job_dashboard page and a title on the page
 			$job_submitted_content .= wp_kses_post(
 				sprintf(
-					__( '  <a href="%s"> %s</a>', 'wp-job-manager' ),
+					'  <a href="%1$s"> %2$s</a>',
 					$job_dashboard_link,
 					$job_dashboard_title
 				)
@@ -107,6 +106,7 @@ endswitch;
  */
 $job_submitted_content = apply_filters( 'job_manager_job_submitted_content', $job_submitted_content, $job );
 
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered when it was made. Sites can add their own markup with the filter above.
 echo $job_submitted_content;
 
 do_action( 'job_manager_job_submitted_content_after', sanitize_title( $job->post_status ), $job );

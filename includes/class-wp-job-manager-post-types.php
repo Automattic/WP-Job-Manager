@@ -670,7 +670,7 @@ class WP_Job_Manager_Post_Types {
 			[
 				'post_type'        => 'attachment',
 				'post_status'      => 'any',
-				'post__not_in'     => [ $attachment_id ],
+				'post__not_in'     => [ $attachment_id ], // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- One post.
 				'posts_per_page'   => 1,
 				'fields'           => 'ids',
 				'meta_key'         => '_wp_attached_file', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
@@ -2876,11 +2876,7 @@ class WP_Job_Manager_Post_Types {
 			return;
 		}
 
-		if ( function_exists( 'wp_robots_no_robots' ) ) {
-			add_filter( 'wp_robots', 'wp_robots_no_robots' );
-		} else {
-			wp_no_robots();
-		}
+		add_filter( 'wp_robots', 'wp_robots_no_robots' );
 	}
 
 	/**
