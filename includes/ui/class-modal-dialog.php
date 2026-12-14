@@ -77,7 +77,7 @@ class Modal_Dialog {
 	 */
 	public function render( $content ) {
 		$id          = $this->id;
-		$close_label = __( 'Close', 'wp-job-manager' );
+		$close_label = esc_attr__( 'Close', 'wp-job-manager' );
 
 		$class   = esc_attr( $this->options['class'] ?? '' );
 		$style   = esc_attr( $this->options['style'] ?? '' );
