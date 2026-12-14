@@ -633,7 +633,18 @@ class WP_Job_Manager_Post_Types {
 	 * @param string $post_content Post content to filter.
 	 */
 	public static function output_kses_post( $post_content ) {
-		echo wp_kses( $post_content, self::kses_allowed_html() );
+		$post_content = wp_kses( $post_content, self::kses_allowed_html() );
+
+		// The HTML filter in WordPress 7.2 drops the zero from an encoded bracket, which makes it one that
+		// WordPress turns back into a bracket while it expands shortcodes. See encode_brackets().
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered above.
+		echo strtr(
+			$post_content,
+			[
+				'&#91;' => '&#091;',
+				'&#93;' => '&#093;',
+			]
+		);
 	}
 
 	/**
@@ -959,7 +970,7 @@ class WP_Job_Manager_Post_Types {
 	/**
 	 * Replaces an embed in an untrusted listing with a link unless it comes from a provider
 	 * WordPress already knows. This also covers embeds that were discovered and cached before
-	 * discovery was limited.
+	 * discovery was limited. Brackets in the embeds that are kept are encoded, for any listing.
 	 *
 	 * @since 2.4.11
 	 * @access private
@@ -978,15 +989,31 @@ class WP_Job_Manager_Post_Types {
 			$post = self::get_listing_for_content( $post_id ? get_post( $post_id ) : null );
 		}
 
-		if ( ! $html || ! $post || self::is_trusted_listing( $post ) ) {
+		if ( ! $html || ! $post ) {
 			return $html;
 		}
 
-		if ( _wp_oembed_get_object()->get_provider( $url, [ 'discover' => false ] ) ) {
-			return $html;
+		if ( self::is_trusted_listing( $post ) || _wp_oembed_get_object()->get_provider( $url, [ 'discover' => false ] ) ) {
+			return self::encode_brackets_in_embed( $html );
 		}
 
 		return $GLOBALS['wp_embed']->maybe_make_link( $url );
+	}
+
+	/**
+	 * Encodes the brackets in markup from an embed provider, so none of it is read as a shortcode.
+	 *
+	 * The markup can hold text anyone wrote, such as the text of a post on a social network. That
+	 * is so whoever the listing's author is, so this doesn't depend on whether the listing is trusted.
+	 *
+	 * @since $$next-version$$
+	 * @access private
+	 *
+	 * @param string|false $html Embed markup, or false when there is no embed.
+	 * @return string|false
+	 */
+	public static function encode_brackets_in_embed( $html ) {
+		return is_string( $html ) ? self::encode_brackets( self::encode_brackets_in_tags( $html ) ) : $html;
 	}
 
 	/**

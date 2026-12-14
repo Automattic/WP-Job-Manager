@@ -1079,7 +1079,7 @@ function the_company_video( $post = null ) {
 			// embeds from the providers WordPress already knows.
 			$listing     = get_post( $post );
 			$discover    = $listing && WP_Job_Manager_Post_Types::is_trusted_listing( $listing );
-			$video_embed = wp_oembed_get( $video, [ 'discover' => $discover ] );
+			$video_embed = WP_Job_Manager_Post_Types::encode_brackets_in_embed( wp_oembed_get( $video, [ 'discover' => $discover ] ) );
 		}
 	}
 
