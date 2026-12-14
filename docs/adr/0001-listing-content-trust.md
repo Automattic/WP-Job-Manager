@@ -42,7 +42,7 @@ shortcodes, blocks, and media.
   (`job_manager_unwrap_shortcodes()`): the tags are removed but the text inside enclosing
   shortcodes is kept. Stripping deletes that inner text, and at submission time the loss
   would be permanent.
-- Short submitter-controlled fields shown by the templates (company name, tagline,
+- Short submitter-controlled fields shown by the templates (job title, company name, tagline,
   location, salary, salary currency, X / Twitter username) are displayed as the text that
   was entered when the listing is untrusted (`wpjm_esc_listing_text()`).
 - Brackets are encoded in the zero-padded form, `&#091;` and `&#093;`
