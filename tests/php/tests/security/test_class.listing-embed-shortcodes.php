@@ -105,6 +105,76 @@ class Tests_Listing_Embed_Shortcodes extends WPJM_BaseTest {
 		$this->assertSame( 0, $this->probe_runs, 'A shortcode in the embedded post must not run.' );
 	}
 
+	/**
+	 * Markup from the_company_video_embed filter is not read as shortcodes when the player is
+	 * kept in an untrusted listing's content: it can carry the text of an embedded post too.
+	 *
+	 * @covers ::the_company_video
+	 * @covers WP_Job_Manager_Post_Types::protect_listing_media_output
+	 */
+	public function test_shortcode_in_filtered_video_markup_is_shown_as_text() {
+		$job_id = $this->factory->job_listing->create(
+			[
+				'post_author'  => $this->factory->user->create( [ 'role' => 'subscriber' ] ),
+				'post_content' => 'Intro',
+			]
+		);
+		update_post_meta( $job_id, '_company_video', self::EMBED_URL );
+		$filter = function () {
+			return '<blockquote class="twitter-tweet"><p>Hello [wpjm_probe]</p></blockquote>';
+		};
+		add_filter( 'the_company_video_embed', $filter );
+
+		$output = $this->render_listing( $job_id, false );
+		remove_filter( 'the_company_video_embed', $filter );
+
+		$this->assertStringContainsString( 'Hello [wpjm_probe]', html_entity_decode( $output ), 'The filtered markup must be shown as it was returned.' );
+		$this->assertSame( 0, $this->probe_runs, 'A shortcode in the filtered markup must not run.' );
+	}
+
+	public function data_video_printing() {
+		return [
+			'subscriber, listing page'      => [ 'subscriber', true ],
+			'subscriber, printed by itself' => [ 'subscriber', false ],
+			'admin, printed by itself'      => [ 'administrator', false ],
+		];
+	}
+
+	/**
+	 * Sites with a [flowplayer] shortcode get the company video as a Flowplayer player, wherever
+	 * the video is printed and whoever wrote the listing.
+	 *
+	 * @dataProvider data_video_printing
+	 * @covers ::the_company_video
+	 */
+	public function test_flowplayer_player_is_built_for_company_video( $role, $in_content ) {
+		add_shortcode(
+			'flowplayer',
+			function ( $atts ) {
+				return '<div class="flowplayer-test" data-src="' . esc_attr( $atts['src'] ) . '"></div>';
+			}
+		);
+		$job_id = $this->factory->job_listing->create(
+			[
+				'post_author'  => $this->factory->user->create( [ 'role' => $role ] ),
+				'post_content' => 'Intro',
+			]
+		);
+		update_post_meta( $job_id, '_company_video', 'https://example.com/media/company.mp4' );
+
+		if ( $in_content ) {
+			$output = $this->render_listing( $job_id, false );
+		} else {
+			ob_start();
+			the_company_video( $job_id );
+			$output = ob_get_clean();
+		}
+		remove_shortcode( 'flowplayer' );
+
+		$this->assertStringContainsString( '<div class="flowplayer-test" data-src="https://example.com/media/company.mp4"></div>', $output );
+		$this->assertStringNotContainsString( '[flowplayer', $output );
+	}
+
 	public function data_shortcode_text() {
 		return [
 			'escaped shortcode'    => [ 'Intro [[wpjm_probe]]' ],

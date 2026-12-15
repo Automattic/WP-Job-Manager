@@ -1165,14 +1165,16 @@ class WP_Job_Manager_Post_Types {
 	 * wrote beforehand can never name one.
 	 *
 	 * Trusted listings, and output printed outside the filtered content (where no media pass
-	 * runs), are returned unchanged. Shortcodes are expanded before the swap: the restored
-	 * markup re-enters the content after `do_shortcode` has already run.
+	 * runs), are returned unchanged. The restored markup re-enters the content after
+	 * `do_shortcode` has already run, and no shortcodes in it are expanded here: it can hold
+	 * text from an embedded page.
 	 *
 	 * Generated markup still carries listing data, such as the URL the player was built from.
 	 * Markup that doesn't pass is_inert_media_markup() is not kept or returned, for any listing.
 	 *
 	 * @since 2.4.10
 	 * @since 2.4.11 Returns an empty string for markup that fails is_inert_media_markup().
+	 * @since $$next-version$$ No longer expands shortcodes in the markup.
 	 *
 	 * @param string           $html Plugin-generated markup to keep.
 	 * @param int|WP_Post|null $post Job listing the markup belongs to. Defaults to the global post.
@@ -1187,12 +1189,6 @@ class WP_Job_Manager_Post_Types {
 
 		if ( ! $post || self::is_trusted_listing( $post ) || ( ! doing_filter( 'the_content' ) && ! doing_filter( 'the_job_description' ) ) ) {
 			return $html;
-		}
-
-		// The expanded markup is what gets printed, so it is checked again.
-		$html = do_shortcode( $html );
-		if ( ! self::is_inert_media_markup( $html ) ) {
-			return '';
 		}
 
 		$token = 'wpjm-protected-media-' . wp_generate_password( 24, false );

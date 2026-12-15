@@ -1070,7 +1070,8 @@ function the_company_video( $post = null ) {
 	if ( ! empty( $video ) ) {
 		// FV WordPress Flowplayer Support for advanced video formats.
 		if ( shortcode_exists( 'flowplayer' ) ) {
-			$video_embed = '[flowplayer src="' . esc_url( $video ) . '"]';
+			// The only markup the plugin builds from a shortcode, so the only markup whose shortcodes are expanded.
+			$video_embed = do_shortcode( '[flowplayer src="' . esc_url( $video ) . '"]' );
 		} elseif ( ! empty( $filetype['ext'] ) ) {
 			$video_embed = wp_video_shortcode( [ 'src' => $video ] );
 		} else {
