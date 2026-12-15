@@ -644,7 +644,7 @@ class WP_Job_Manager_Post_Types {
 	 * The HTML filter in WordPress 7.2 drops the zero from an encoded bracket, which makes it one that
 	 * WordPress turns back into a bracket while it expands shortcodes. See encode_brackets().
 	 *
-	 * @since $$next-version$$
+	 * @since 2.4.13
 	 *
 	 * @param string       $html         HTML to filter.
 	 * @param array|string $allowed_html Allowed HTML, as for wp_kses(). Defaults to what posts allow.
@@ -1019,7 +1019,7 @@ class WP_Job_Manager_Post_Types {
 	 * The markup can hold text anyone wrote, such as the text of a post on a social network. That
 	 * is so whoever the listing's author is, so this doesn't depend on whether the listing is trusted.
 	 *
-	 * @since $$next-version$$
+	 * @since 2.4.13
 	 * @access private
 	 *
 	 * @param string|false $html Embed markup, or false when there is no embed.
@@ -1174,7 +1174,7 @@ class WP_Job_Manager_Post_Types {
 	 *
 	 * @since 2.4.10
 	 * @since 2.4.11 Returns an empty string for markup that fails is_inert_media_markup().
-	 * @since $$next-version$$ No longer expands shortcodes in the markup.
+	 * @since 2.4.13 No longer expands shortcodes in the markup.
 	 *
 	 * @param string           $html Plugin-generated markup to keep.
 	 * @param int|WP_Post|null $post Job listing the markup belongs to. Defaults to the global post.

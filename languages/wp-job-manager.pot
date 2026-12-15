@@ -2,66 +2,67 @@
 # This file is distributed under the GPL2+.
 msgid ""
 msgstr ""
-"Project-Id-Version: WP Job Manager 2.4.12\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wp-job-manager/\n"
-"Last-Translator: \n"
-"Language-Team: \n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-16T05:09:40+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-15T14:23:17+00:00\n"
+"Project-Id-Version: WP Job Manager 2.4.13\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wp-job-manager/\n"
 "X-Domain: wp-job-manager\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: wp-job-manager.php
+#: wp-job-manager.php:3
 #: includes/class-wp-job-manager-data-exporter.php:27
 msgid "WP Job Manager"
 msgstr ""
 
 #. Plugin URI of the plugin
 #. Author URI of the plugin
-#: wp-job-manager.php
+#: wp-job-manager.php:4
+#: wp-job-manager.php:8
 msgid "https://wpjobmanager.com/"
 msgstr ""
 
 #. Description of the plugin
-#: wp-job-manager.php
+#: wp-job-manager.php:5
 msgid "Manage job listings from the WordPress admin panel, and allow users to post jobs directly to your site."
 msgstr ""
 
 #. Author of the plugin
-#: wp-job-manager.php
+#: wp-job-manager.php:7
 msgid "Automattic"
 msgstr ""
 
-#: includes/3rd-party/wpcom.php:99
+#: includes/3rd-party/wpcom.php:103
 #: includes/helper/views/html-licenses.php:100
 msgid "Plugin is activated"
 msgstr ""
 
-#: includes/3rd-party/wpcom.php:100
+#: includes/3rd-party/wpcom.php:104
 msgid "The license for this add-on is automatically managed by WordPress.com."
 msgstr ""
 
-#: includes/3rd-party/wpcom.php:102
+#: includes/3rd-party/wpcom.php:106
 msgid "The license is not activated. Click on the following button to activate it now."
 msgstr ""
 
-#: includes/3rd-party/wpcom.php:103
+#: includes/3rd-party/wpcom.php:107
 #: includes/helper/class-wp-job-manager-helper.php:513
 #: includes/helper/views/html-licenses.php:44
 #: includes/helper/views/html-licenses.php:171
 msgid "Activate License"
 msgstr ""
 
-#: includes/3rd-party/wpml.php:94
+#: includes/3rd-party/wpml.php:98
 msgid "Page Not Set"
 msgstr ""
 
 #. translators: Placeholder (%s) is the URL to edit the primary language in WPML.
-#: includes/3rd-party/wpml.php:108
+#: includes/3rd-party/wpml.php:112
 #, php-format
 msgid "<a href=\"%s\">Switch to primary language</a> to edit this setting."
 msgstr ""
@@ -397,7 +398,7 @@ msgid "Select Filled"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-cpt.php:367
-#: includes/class-job-dashboard-shortcode.php:690
+#: includes/class-job-dashboard-shortcode.php:696
 msgid "Filled"
 msgstr ""
 
@@ -410,7 +411,7 @@ msgid "Select Featured"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-cpt.php:386
-#: includes/class-job-dashboard-shortcode.php:696
+#: includes/class-job-dashboard-shortcode.php:702
 msgid "Featured"
 msgstr ""
 
@@ -485,7 +486,7 @@ msgstr ""
 
 #: includes/admin/class-wp-job-manager-cpt.php:499
 #: includes/class-wp-job-manager-email-notifications.php:274
-#: includes/class-wp-job-manager-post-types.php:2988
+#: includes/class-wp-job-manager-post-types.php:3020
 #: includes/forms/class-wp-job-manager-form-submit-job.php:263
 #: includes/widgets/class-wp-job-manager-widget-recent-jobs.php:46
 #: templates/job-filters.php:35
@@ -560,7 +561,6 @@ msgstr ""
 msgid "by a guest"
 msgstr ""
 
-#. translators: %s placeholder is the username of the user.
 #: includes/admin/class-wp-job-manager-cpt.php:676
 #, php-format
 msgid "by %s"
@@ -583,19 +583,19 @@ msgid "Job listing archive page"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-permalink-settings.php:108
-#: includes/class-wp-job-manager-post-types.php:2637
+#: includes/class-wp-job-manager-post-types.php:2673
 msgctxt "Job permalink - resave permalinks after changing this"
 msgid "job"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-permalink-settings.php:117
-#: includes/class-wp-job-manager-post-types.php:2638
+#: includes/class-wp-job-manager-post-types.php:2674
 msgctxt "Job category slug - resave permalinks after changing this"
 msgid "job-category"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-permalink-settings.php:126
-#: includes/class-wp-job-manager-post-types.php:2639
+#: includes/class-wp-job-manager-post-types.php:2675
 msgctxt "Job type slug - resave permalinks after changing this"
 msgid "job-type"
 msgstr ""
@@ -874,7 +874,7 @@ msgid "This allows users to select more than one type when submitting a job. The
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-settings.php:279
-#: includes/class-wp-job-manager-post-types.php:3081
+#: includes/class-wp-job-manager-post-types.php:3113
 #: includes/forms/class-wp-job-manager-form-submit-job.php:271
 msgid "Remote Position"
 msgstr ""
@@ -888,7 +888,7 @@ msgid "This lets users select if the listing is a remote position when submittin
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-settings.php:289
-#: includes/class-wp-job-manager-post-types.php:3090
+#: includes/class-wp-job-manager-post-types.php:3122
 #: includes/forms/class-wp-job-manager-form-submit-job.php:310
 msgid "Salary"
 msgstr ""
@@ -902,7 +902,7 @@ msgid "This lets users add a salary when submitting a job."
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-settings.php:299
-#: includes/class-wp-job-manager-post-types.php:3100
+#: includes/class-wp-job-manager-post-types.php:3132
 #: includes/forms/class-wp-job-manager-form-submit-job.php:317
 msgid "Salary Currency"
 msgstr ""
@@ -928,13 +928,13 @@ msgid "Sets the default currency used by salaries"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-settings.php:313
-#: includes/class-wp-job-manager-post-types.php:3103
+#: includes/class-wp-job-manager-post-types.php:3135
 #: includes/forms/class-wp-job-manager-form-submit-job.php:245
 msgid "e.g. USD"
 msgstr ""
 
 #: includes/admin/class-wp-job-manager-settings.php:320
-#: includes/class-wp-job-manager-post-types.php:3111
+#: includes/class-wp-job-manager-post-types.php:3143
 #: includes/forms/class-wp-job-manager-form-submit-job.php:325
 msgid "Salary Unit"
 msgstr ""
@@ -1360,7 +1360,7 @@ msgstr ""
 
 #. translators: Used in user select. %1$s is the user's display name; #%2$s is the user ID; %3$s is the user email.
 #: includes/admin/class-wp-job-manager-writepanels.php:532
-#: includes/class-wp-job-manager-ajax.php:471
+#: includes/class-wp-job-manager-ajax.php:473
 #, php-format
 msgid "%1$s (#%2$s – %3$s)"
 msgstr ""
@@ -1790,27 +1790,27 @@ msgid "Company Logo"
 msgstr ""
 
 #: includes/class-wp-job-manager-data-exporter.php:52
-#: includes/class-wp-job-manager-post-types.php:3007
+#: includes/class-wp-job-manager-post-types.php:3039
 msgid "Company Name"
 msgstr ""
 
 #: includes/class-wp-job-manager-data-exporter.php:53
-#: includes/class-wp-job-manager-post-types.php:3015
+#: includes/class-wp-job-manager-post-types.php:3047
 msgid "Company Website"
 msgstr ""
 
 #: includes/class-wp-job-manager-data-exporter.php:54
-#: includes/class-wp-job-manager-post-types.php:3024
+#: includes/class-wp-job-manager-post-types.php:3056
 msgid "Company Tagline"
 msgstr ""
 
 #: includes/class-wp-job-manager-data-exporter.php:55
-#: includes/class-wp-job-manager-post-types.php:3032
+#: includes/class-wp-job-manager-post-types.php:3064
 msgid "Company X / Twitter"
 msgstr ""
 
 #: includes/class-wp-job-manager-data-exporter.php:56
-#: includes/class-wp-job-manager-post-types.php:3040
+#: includes/class-wp-job-manager-post-types.php:3072
 msgid "Company Video"
 msgstr ""
 
@@ -2060,7 +2060,7 @@ msgid "This is where you can create and manage %s."
 msgstr ""
 
 #: includes/class-wp-job-manager-post-types.php:551
-#: wp-job-manager-functions.php:588
+#: wp-job-manager-functions.php:592
 msgctxt "post status"
 msgid "Expired"
 msgstr ""
@@ -2074,7 +2074,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/class-wp-job-manager-post-types.php:564
-#: wp-job-manager-functions.php:589
+#: wp-job-manager-functions.php:593
 msgctxt "post status"
 msgid "Preview"
 msgstr ""
@@ -2091,110 +2091,110 @@ msgstr[1] ""
 msgid "This is where guest user data is stored."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2621
+#: includes/class-wp-job-manager-post-types.php:2657
 msgctxt "Post type archive slug - resave permalinks after changing this"
 msgid "jobs"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2970
+#: includes/class-wp-job-manager-post-types.php:3002
 #: includes/forms/class-wp-job-manager-form-submit-job.php:232
 msgid "Application email/URL"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2971
+#: includes/class-wp-job-manager-post-types.php:3003
 #: includes/forms/class-wp-job-manager-form-submit-job.php:233
 msgid "Enter an email address or website URL"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2974
+#: includes/class-wp-job-manager-post-types.php:3006
 #: includes/forms/class-wp-job-manager-form-submit-job.php:222
 msgid "Application email"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2975
+#: includes/class-wp-job-manager-post-types.php:3007
 #: includes/forms/class-wp-job-manager-form-submit-job.php:223
 msgid "you@example.com"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2977
+#: includes/class-wp-job-manager-post-types.php:3009
 #: includes/forms/class-wp-job-manager-form-submit-job.php:227
 msgid "Application URL"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2978
+#: includes/class-wp-job-manager-post-types.php:3010
 #: includes/forms/class-wp-job-manager-form-submit-job.php:228
 msgid "https://"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2981
+#: includes/class-wp-job-manager-post-types.php:3013
 msgid "Job listing expires at the end of the day."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2983
+#: includes/class-wp-job-manager-post-types.php:3015
 msgid "Job listing expires at the start of the day."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2989
+#: includes/class-wp-job-manager-post-types.php:3021
 #: includes/forms/class-wp-job-manager-form-submit-job.php:267
 msgid "e.g. \"London\""
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2990
+#: includes/class-wp-job-manager-post-types.php:3022
 msgid "Leave this blank if the location is not important."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:2999
+#: includes/class-wp-job-manager-post-types.php:3031
 msgid "This field is required for the \"application\" area to appear beneath the listing."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3025
+#: includes/class-wp-job-manager-post-types.php:3057
 msgid "Brief description about the company"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3041
+#: includes/class-wp-job-manager-post-types.php:3073
 msgid "URL to the company video"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3050
+#: includes/class-wp-job-manager-post-types.php:3082
 msgid "Position Filled"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3056
+#: includes/class-wp-job-manager-post-types.php:3088
 msgid "Filled listings will no longer accept applications."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3059
+#: includes/class-wp-job-manager-post-types.php:3091
 msgid "Featured Listing"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3061
+#: includes/class-wp-job-manager-post-types.php:3093
 msgid "Featured listings will be sticky during searches, and can be styled differently."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3069
+#: includes/class-wp-job-manager-post-types.php:3101
 msgid "Listing Expiry Date"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3082
+#: includes/class-wp-job-manager-post-types.php:3114
 #: includes/forms/class-wp-job-manager-form-submit-job.php:272
 msgid "Select if this is a remote position."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3092
+#: includes/class-wp-job-manager-post-types.php:3124
 #: includes/forms/class-wp-job-manager-form-submit-job.php:313
 msgid "e.g. 20000"
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3094
+#: includes/class-wp-job-manager-post-types.php:3126
 msgid "Add a salary field, this field is optional."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3105
+#: includes/class-wp-job-manager-post-types.php:3137
 #: includes/forms/class-wp-job-manager-form-submit-job.php:249
 msgid "Add a salary currency, this field is optional. Leave it empty to use the default salary currency."
 msgstr ""
 
-#: includes/class-wp-job-manager-post-types.php:3116
+#: includes/class-wp-job-manager-post-types.php:3148
 #: includes/forms/class-wp-job-manager-form-submit-job.php:328
 msgid "Add a salary period unit, this field is optional. Leave it empty to use the default salary unit, if one is defined."
 msgstr ""
@@ -2240,26 +2240,26 @@ msgid ""
 "\t\t\t\thave started but have not completed: %1$s and %2$s"
 msgstr ""
 
-#: includes/class-wp-job-manager.php:485
+#: includes/class-wp-job-manager.php:486
 msgid "Load previous listings"
 msgstr ""
 
-#: includes/class-wp-job-manager.php:612
+#: includes/class-wp-job-manager.php:613
 msgid "Invalid file type. Accepted types:"
 msgstr ""
 
-#: includes/class-wp-job-manager.php:629
+#: includes/class-wp-job-manager.php:630
 msgid "Any Category"
 msgstr ""
 
 #. translators: Placeholder %d is the number of files to that users are limited to.
-#: includes/class-wp-job-manager.php:645
+#: includes/class-wp-job-manager.php:646
 #: includes/forms/class-wp-job-manager-form-submit-job.php:559
 #, php-format
 msgid "You are only allowed to upload a maximum of %d files."
 msgstr ""
 
-#: includes/class-wp-job-manager.php:653
+#: includes/class-wp-job-manager.php:654
 msgid "This field is required."
 msgstr ""
 
@@ -2359,7 +2359,6 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#. translators: %s is the default salary currency code (e.g. USD).
 #: includes/forms/class-wp-job-manager-form-submit-job.php:248
 #, php-format
 msgid "Add a salary currency, this field is optional. Leave it empty to use the default salary currency (%s)."
@@ -2453,7 +2452,7 @@ msgstr ""
 #. translators: Placeholder %1$s is field label; %2$s is the file mime type; %3$s is the allowed mime-types.
 #. translators: %1$s is the file field label; %2$s is the file type; %3$s is the list of allowed file types.
 #: includes/forms/class-wp-job-manager-form-submit-job.php:532
-#: wp-job-manager-functions.php:1652
+#: wp-job-manager-functions.php:1656
 #, php-format
 msgid "\"%1$s\" (filetype %2$s) needs to be one of the following file types: %3$s"
 msgstr ""
@@ -2714,7 +2713,7 @@ msgid "Close"
 msgstr ""
 
 #: includes/ui/class-ui-elements.php:157
-#: templates/job-dashboard.php:77
+#: templates/job-dashboard.php:81
 msgid "Actions"
 msgstr ""
 
@@ -2846,8 +2845,8 @@ msgid "You must sign in to create a new listing."
 msgstr ""
 
 #: templates/account-signin.php:64
-#: templates/job-submit.php:44
-#: templates/job-submit.php:61
+#: templates/job-submit.php:45
+#: templates/job-submit.php:62
 msgid "(optional)"
 msgstr ""
 
@@ -2873,12 +2872,14 @@ msgstr ""
 
 #. translators: %1$s placeholder is URL to the blog. %2$s placeholder is the name of the site.
 #: templates/emails/admin-expiring-job.php:32
+#: templates/emails/employer-expiring-job.php:33
 #, php-format
 msgid "The following job listing is expiring today from <a href=\"%1$s\">%2$s</a>."
 msgstr ""
 
 #. translators: %1$s placeholder is URL to the blog. %2$s placeholder is the name of the site.
 #: templates/emails/admin-expiring-job.php:35
+#: templates/emails/employer-expiring-job.php:42
 #, php-format
 msgid "The following job listing is expiring soon from <a href=\"%1$s\">%2$s</a>."
 msgstr ""
@@ -2892,7 +2893,7 @@ msgstr ""
 #. translators: %1$s placeholder is URL to the blog. %2$s placeholder is the name of the site.
 #: templates/emails/admin-new-job.php:27
 #, php-format
-msgid "A new job listing has been submitted to <a href=\"%s\">%s</a>."
+msgid "A new job listing has been submitted to <a href=\"%1$s\">%2$s</a>."
 msgstr ""
 
 #: templates/emails/admin-new-job.php:34
@@ -2909,7 +2910,7 @@ msgstr ""
 #. translators: %1$s placeholder is URL to the blog. %2$s placeholder is the name of the site.
 #: templates/emails/admin-updated-job.php:26
 #, php-format
-msgid "A job listing has been updated on <a href=\"%s\">%s</a>."
+msgid "A job listing has been updated on <a href=\"%1$s\">%2$s</a>."
 msgstr ""
 
 #: templates/emails/admin-updated-job.php:29
@@ -2921,18 +2922,6 @@ msgstr ""
 #: templates/emails/admin-updated-job.php:34
 #, php-format
 msgid "The job listing is not publicly available until the changes are approved by an administrator in the site's <a href=\"%s\">WordPress admin</a>."
-msgstr ""
-
-#. translators: %1$s placeholder is URL to the blog. %2$s placeholder is the name of the site.
-#: templates/emails/employer-expiring-job.php:33
-#, php-format
-msgid "The following job listing is expiring today from <a href=\"%s\">%s</a>."
-msgstr ""
-
-#. translators: %1$s placeholder is URL to the blog. %2$s placeholder is the name of the site.
-#: templates/emails/employer-expiring-job.php:42
-#, php-format
-msgid "The following job listing is expiring soon from <a href=\"%s\">%s</a>."
 msgstr ""
 
 #. translators: Placeholder %s is the job listing dashboard URL.
@@ -2991,18 +2980,19 @@ msgstr ""
 msgid "Visit the job listing dashboard (%s) to manage the listing."
 msgstr ""
 
-#: templates/form-fields/file-field.php:66
+#. translators: Placeholder %s is a file size, such as 2 MB.
+#: templates/form-fields/file-field.php:67
 #, php-format
 msgid "Maximum file size: %s."
 msgstr ""
 
 #: templates/form-fields/multiselect-field.php:20
-#: wp-job-manager-functions.php:1391
+#: wp-job-manager-functions.php:1395
 msgid "No results match"
 msgstr ""
 
 #: templates/form-fields/multiselect-field.php:20
-#: wp-job-manager-functions.php:1392
+#: wp-job-manager-functions.php:1396
 msgid "Select Some Options"
 msgstr ""
 
@@ -3037,13 +3027,12 @@ msgstr ""
 msgid "Add Job"
 msgstr ""
 
-#. translators: Placeholder is the search term.
-#: templates/job-dashboard.php:64
+#: templates/job-dashboard.php:65
 #, php-format
 msgid "No results found for \"%s\"."
 msgstr ""
 
-#: templates/job-dashboard.php:65
+#: templates/job-dashboard.php:66
 msgid "You do not have any active listings."
 msgstr ""
 
@@ -3088,20 +3077,21 @@ msgstr ""
 msgid "Statistics reflect visitor activity on public pages and may include approximate counts."
 msgstr ""
 
-#: templates/job-submit.php:25
+#. translators: Placeholder %s is a link to create a new job.
+#: templates/job-submit.php:26
 #, php-format
 msgid "You are editing an existing job. %s"
 msgstr ""
 
-#: templates/job-submit.php:25
+#: templates/job-submit.php:26
 msgid "Create A New Job"
 msgstr ""
 
-#: templates/job-submit.php:55
+#: templates/job-submit.php:56
 msgid "Company Details"
 msgstr ""
 
-#: templates/job-submit.php:81
+#: templates/job-submit.php:82
 msgid "Save Draft"
 msgstr ""
 
@@ -3117,194 +3107,190 @@ msgstr ""
 msgid "%s submitted successfully. Your listing will be visible once approved."
 msgstr ""
 
-#: templates/job-submitted.php:61
+#. translators: %1$s is the URL to view the listing; %2$s is the plural name of the job listing post type.
+#: templates/job-submitted.php:60
 #, php-format
 msgid "  <a href=\"%1$s\"> View your %2$s</a>"
 msgstr ""
 
-#: templates/job-submitted.php:69
-#, php-format
-msgid "  <a href=\"%s\"> %s</a>"
-msgstr ""
-
 #. translators: %1$s is the job listing post type name.
-#: templates/job-submitted.php:92
+#: templates/job-submitted.php:91
 #, php-format
 msgid "%1$s submitted successfully."
 msgstr ""
 
-#: wp-job-manager-functions.php:587
+#: wp-job-manager-functions.php:591
 msgctxt "post status"
 msgid "Draft"
 msgstr ""
 
-#: wp-job-manager-functions.php:590
+#: wp-job-manager-functions.php:594
 msgctxt "post status"
 msgid "Pending approval"
 msgstr ""
 
-#: wp-job-manager-functions.php:591
+#: wp-job-manager-functions.php:595
 msgctxt "post status"
 msgid "Pending payment"
 msgstr ""
 
-#: wp-job-manager-functions.php:592
+#: wp-job-manager-functions.php:596
 msgctxt "post status"
 msgid "Active"
 msgstr ""
 
-#: wp-job-manager-functions.php:593
+#: wp-job-manager-functions.php:597
 msgctxt "post status"
 msgid "Scheduled"
 msgstr ""
 
-#: wp-job-manager-functions.php:714
+#: wp-job-manager-functions.php:718
 msgid "Reset"
 msgstr ""
 
-#: wp-job-manager-functions.php:718
+#: wp-job-manager-functions.php:722
 msgid "RSS"
 msgstr ""
 
-#: wp-job-manager-functions.php:828
+#: wp-job-manager-functions.php:832
 msgid "Invalid email address."
 msgstr ""
 
-#: wp-job-manager-functions.php:836
+#: wp-job-manager-functions.php:840
 msgid "Your email address isn&#8217;t correct."
 msgstr ""
 
-#: wp-job-manager-functions.php:840
+#: wp-job-manager-functions.php:844
 msgid "This email is already registered, please choose another one."
 msgstr ""
 
-#: wp-job-manager-functions.php:1151
+#: wp-job-manager-functions.php:1155
 msgid "Full Time"
 msgstr ""
 
-#: wp-job-manager-functions.php:1152
+#: wp-job-manager-functions.php:1156
 msgid "Part Time"
 msgstr ""
 
-#: wp-job-manager-functions.php:1153
+#: wp-job-manager-functions.php:1157
 msgid "Contractor"
 msgstr ""
 
-#: wp-job-manager-functions.php:1154
+#: wp-job-manager-functions.php:1158
 msgid "Temporary"
 msgstr ""
 
-#: wp-job-manager-functions.php:1155
+#: wp-job-manager-functions.php:1159
 msgid "Intern"
 msgstr ""
 
-#: wp-job-manager-functions.php:1156
+#: wp-job-manager-functions.php:1160
 msgid "Volunteer"
 msgstr ""
 
-#: wp-job-manager-functions.php:1157
+#: wp-job-manager-functions.php:1161
 msgid "Per Diem"
 msgstr ""
 
-#: wp-job-manager-functions.php:1158
+#: wp-job-manager-functions.php:1162
 msgid "Other"
 msgstr ""
 
-#: wp-job-manager-functions.php:1225
+#: wp-job-manager-functions.php:1229
 msgid "Passwords must be at least 8 characters long."
 msgstr ""
 
-#: wp-job-manager-functions.php:1390
+#: wp-job-manager-functions.php:1394
 msgid "Choose a category&hellip;"
 msgstr ""
 
 #. translators: %s is the maximum allowed file size.
-#: wp-job-manager-functions.php:1639
+#: wp-job-manager-functions.php:1643
 #, php-format
 msgid "The company logo exceeds the maximum allowed file size of %s."
 msgstr ""
 
 #. translators: %s is the list of allowed file types.
-#: wp-job-manager-functions.php:1655
+#: wp-job-manager-functions.php:1659
 #, php-format
 msgid "Uploaded files need to be one of the following file types: %s"
 msgstr ""
 
-#: wp-job-manager-functions.php:2208
+#: wp-job-manager-functions.php:2212
 msgid "--"
 msgstr ""
 
-#: wp-job-manager-functions.php:2209
+#: wp-job-manager-functions.php:2213
 msgid "Year"
 msgstr ""
 
-#: wp-job-manager-functions.php:2210
+#: wp-job-manager-functions.php:2214
 msgid "Month"
 msgstr ""
 
-#: wp-job-manager-functions.php:2211
+#: wp-job-manager-functions.php:2215
 msgid "Week"
 msgstr ""
 
-#: wp-job-manager-functions.php:2212
+#: wp-job-manager-functions.php:2216
 msgid "Day"
 msgstr ""
 
-#: wp-job-manager-functions.php:2213
+#: wp-job-manager-functions.php:2217
 msgid "Hour"
 msgstr ""
 
-#: wp-job-manager-template.php:155
+#: wp-job-manager-template.php:159
 msgid "Inactive"
 msgstr ""
 
 #. translators: %1$s is the job listing title; %2$s is the URL for the current WordPress instance.
-#: wp-job-manager-template.php:249
+#: wp-job-manager-template.php:253
 #, php-format
 msgid "Application via %1$s listing on %2$s"
 msgstr ""
 
-#: wp-job-manager-template.php:725
+#: wp-job-manager-template.php:729
 msgid "Your email"
 msgstr ""
 
-#: wp-job-manager-template.php:726
+#: wp-job-manager-template.php:730
 msgid "you@yourdomain.com"
 msgstr ""
 
-#: wp-job-manager-template.php:734
+#: wp-job-manager-template.php:738
 msgid "Username"
 msgstr ""
 
-#: wp-job-manager-template.php:743
+#: wp-job-manager-template.php:747
 msgid "Password"
 msgstr ""
 
-#: wp-job-manager-template.php:753
+#: wp-job-manager-template.php:757
 msgid "Verify Password"
 msgstr ""
 
-#: wp-job-manager-template.php:781
+#: wp-job-manager-template.php:785
 msgid "Posted on "
 msgstr ""
 
 #. translators: Placeholder %s is the relative, human readable time since the job listing was posted.
-#: wp-job-manager-template.php:787
-#: wp-job-manager-template.php:813
+#: wp-job-manager-template.php:791
+#: wp-job-manager-template.php:817
 #, php-format
 msgid "Posted %s ago"
 msgstr ""
 
 #. translators: Placeholder %s is the relative, human readable time the job listing is scheduled to be published.
-#: wp-job-manager-template.php:790
+#: wp-job-manager-template.php:794
 #, php-format
 msgid "Scheduled to publish in %s"
 msgstr ""
 
-#: wp-job-manager-template.php:880
+#: wp-job-manager-template.php:884
 msgid "Remote"
 msgstr ""
 
-#: wp-job-manager-template.php:904
+#: wp-job-manager-template.php:907
 msgid "Anywhere"
 msgstr ""
