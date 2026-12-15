@@ -122,6 +122,7 @@ class Tests_Listing_Field_Sweep extends WPJM_BaseTest {
 		$job_id = $this->factory->job_listing->create(
 			[
 				'post_author'  => $role ? $this->factory->user->create( [ 'role' => $role ] ) : 0,
+				'post_title'   => sprintf( self::SHAPES[ $shape ][1], 'job_title', $this->register_shortcode( 'job_title' ) ),
 				'post_content' => 'A description [' . $this->register_shortcode( 'job_description' ) . '] with brackets and <a title="[' . $this->register_shortcode( 'job_description_attribute' ) . ']" href="#">a link</a>.',
 			]
 		);
@@ -187,8 +188,8 @@ class Tests_Listing_Field_Sweep extends WPJM_BaseTest {
 		$meta = [];
 		foreach ( $fields_property->getValue( $form ) as $group_fields ) {
 			foreach ( $group_fields as $key => $field ) {
-				// The title and description are post fields with their own tests, and the other
-				// types don't take free text.
+				// The title and description are post fields, filled in when the listing is made, and
+				// the other types don't take free text.
 				if ( 'text' !== $field['type'] || 'job_title' === $key ) {
 					continue;
 				}

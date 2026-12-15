@@ -42,13 +42,15 @@ shortcodes, blocks, and media.
   (`job_manager_unwrap_shortcodes()`): the tags are removed but the text inside enclosing
   shortcodes is kept. Stripping deletes that inner text, and at submission time the loss
   would be permanent.
-- Short submitter-controlled fields shown by the templates (company name, tagline,
+- Short submitter-controlled fields shown by the templates (job title, company name, tagline,
   location, salary, salary currency, X / Twitter username) are displayed as the text that
   was entered when the listing is untrusted (`wpjm_esc_listing_text()`).
 - Brackets are encoded in the zero-padded form, `&#091;` and `&#093;`
   (`WP_Job_Manager_Post_Types::encode_brackets()`). WordPress uses the unpadded form as its
   own placeholder while it expands shortcodes and turns it back into a bracket afterwards,
-  so text encoded that way does not stay encoded.
+  so text encoded that way does not stay encoded. The HTML filter in WordPress 7.2 rewrites the
+  padded form to the unpadded one, so listing text is printed through
+  `WP_Job_Manager_Post_Types::kses_listing_html()` and not `wp_kses_post()`.
 - Inside HTML tags, brackets are percent-encoded instead
   (`restrict_content_html()`). A character reference only holds in text: the HTML filter
   decodes attribute values and writes them back, and WordPress expands shortcodes it finds
@@ -70,6 +72,10 @@ shortcodes, blocks, and media.
   for the company video and for addresses in the description alike. The site does not fetch
   a URL the listing's author chose in order to discover an embed, and an embed that was
   discovered and cached earlier is shown as a link.
+- **Markup from an embed provider is never read as a shortcode, for any listing.** It can hold
+  text anyone wrote, such as the text of a post on a social network, so a known provider or a
+  trusted listing author says nothing about it. Its brackets are encoded where it is received
+  (`WP_Job_Manager_Post_Types::encode_brackets_in_embed()`).
 
 ## Consequences
 

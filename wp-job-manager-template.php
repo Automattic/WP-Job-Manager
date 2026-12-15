@@ -523,7 +523,7 @@ function wpjm_get_job_listing_location_structured_data( $post ) {
 function wpjm_the_job_title( $post = null ) {
 	$job_title = wpjm_get_the_job_title( $post );
 	if ( $job_title ) {
-		echo wp_kses_post( $job_title );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( wpjm_esc_listing_text( $job_title, $post ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	}
 }
 
@@ -893,16 +893,15 @@ function the_job_location( $map_link = true, $post = null ) {
 	if ( $location ) {
 		if ( $map_link ) {
 			// If linking to google maps, we don't want anything but text here.
-			echo wp_kses_post(
-				apply_filters(
-					'the_job_location_map_link',
-					'<a class="google_map_link" href="' . esc_url( 'https://maps.google.com/maps?q=' . rawurlencode( wp_strip_all_tags( $location ) ) . '&zoom=14&size=512x512&maptype=roadmap&sensor=false' ) . '" target="_blank">' . wpjm_esc_listing_text( esc_html( wp_strip_all_tags( $location ) ), $post ) . '</a>',
-					$location,
-					$post
-				)
+			$map_link_html = apply_filters(
+				'the_job_location_map_link',
+				'<a class="google_map_link" href="' . esc_url( 'https://maps.google.com/maps?q=' . rawurlencode( wp_strip_all_tags( $location ) ) . '&zoom=14&size=512x512&maptype=roadmap&sensor=false' ) . '" target="_blank">' . wpjm_esc_listing_text( esc_html( wp_strip_all_tags( $location ) ), $post ) . '</a>',
+				$location,
+				$post
 			);
+			echo WP_Job_Manager_Post_Types::kses_listing_html( $map_link_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 		} else {
-			echo wp_kses_post( wpjm_esc_listing_text( $location, $post ) );
+			echo WP_Job_Manager_Post_Types::kses_listing_html( wpjm_esc_listing_text( $location, $post ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 		}
 	} else {
 		echo wp_kses_post( apply_filters( 'the_job_location_anywhere_text', __( 'Anywhere', 'wp-job-manager' ) ) );
@@ -1071,7 +1070,8 @@ function the_company_video( $post = null ) {
 	if ( ! empty( $video ) ) {
 		// FV WordPress Flowplayer Support for advanced video formats.
 		if ( shortcode_exists( 'flowplayer' ) ) {
-			$video_embed = '[flowplayer src="' . esc_url( $video ) . '"]';
+			// The only markup the plugin builds from a shortcode, so the only markup whose shortcodes are expanded.
+			$video_embed = do_shortcode( '[flowplayer src="' . esc_url( $video ) . '"]' );
 		} elseif ( ! empty( $filetype['ext'] ) ) {
 			$video_embed = wp_video_shortcode( [ 'src' => $video ] );
 		} else {
@@ -1079,7 +1079,7 @@ function the_company_video( $post = null ) {
 			// embeds from the providers WordPress already knows.
 			$listing     = get_post( $post );
 			$discover    = $listing && WP_Job_Manager_Post_Types::is_trusted_listing( $listing );
-			$video_embed = wp_oembed_get( $video, [ 'discover' => $discover ] );
+			$video_embed = WP_Job_Manager_Post_Types::encode_brackets_in_embed( wp_oembed_get( $video, [ 'discover' => $discover ] ) );
 		}
 	}
 
@@ -1134,7 +1134,7 @@ function the_company_name( $before = '', $after = '', $echo = true, $post = null
 	$company_name = $before . $company_name . $after;
 
 	if ( $echo ) {
-		echo wp_kses_post( $company_name );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( $company_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	} else {
 		return $company_name;
 	}
@@ -1200,7 +1200,7 @@ function the_company_tagline( $before = '', $after = '', $echo = true, $post = n
 	$company_tagline = $before . $company_tagline . $after;
 
 	if ( $echo ) {
-		echo wp_kses_post( $company_tagline );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( $company_tagline ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	} else {
 		return $company_tagline;
 	}
@@ -1245,7 +1245,7 @@ function the_company_twitter( $before = '', $after = '', $echo = true, $post = n
 	$company_twitter = $before . '<a href="' . $twitter_url . '" class="company_twitter">' . $twitter_text . '</a>' . $after;
 
 	if ( $echo ) {
-		echo wp_kses_post( $company_twitter );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( $company_twitter ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	} else {
 		return $company_twitter;
 	}
