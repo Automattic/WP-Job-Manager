@@ -150,6 +150,10 @@ Block themes have no classic Widgets screen, but you can still add the Recent Jo
 
 == Changelog ==
 
+### 2.4.13 - 2026-12-15
+* Fix: Security hardening for embedded posts in the company video and listing descriptions, and for listing titles.
+* Fix: Show the Flowplayer company video when it is printed outside the listing content.
+
 ### 2.4.12 - 2026-11-16
 * Fix: Update extensions' filters when job results are restored after using the browser's Back button, and clear cached results in browsers that no longer fire `unload`.
 * Fix: Hardening for the company website, X and application links of submitted listings.
@@ -191,16 +195,3 @@ Block themes have no classic Widgets screen, but you can still add the Recent Jo
 * Require the submitting key to start a new submission from the job submission form.
 * Apply the browse capability to the random [job_summary] shortcode, and the view capability to the [job_apply] shortcode.
 * Don't copy a listing's promotion when duplicating it.
-
-### 2.4.8 - 2026-10-07
-* Fix job dashboard actions being silently ignored when the dashboard is rendered from a synced pattern, template or page builder; the configured Job Dashboard page is now honoured and declined actions show an error notice. (#3126)
-* Fix the geolocation filter not being honored when importing listings. (#3112)
-* Fix the reCAPTCHA deprecation notices naming a non-existent replacement method. (#3127)
-* Prevent resuming another user's job submission draft.
-* Scrub unusable attachment values on the edit-job form.
-* Apply the View Job Capability to taxonomy term feeds.
-* Apply the browse and view capabilities to listing archive queries.
-* Apply the listing capabilities to the Yoast, Jetpack and All in One SEO sitemaps.
-* Align REST single-listing route matching with WordPress core and withhold the guid in restricted responses.
-* Honour requested listing statuses by viewer capability in the [jobs] shortcode.
-* Update developer dependencies.
