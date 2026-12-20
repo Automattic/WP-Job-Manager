@@ -19,6 +19,8 @@ ul.job_listings {
 		margin: 0;
 		border-bottom: 1px solid #eee;
 
+		@include no-list-marker();
+
 		&.job_position_filled {
 
 			a {
