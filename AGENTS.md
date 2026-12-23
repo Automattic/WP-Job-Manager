@@ -31,7 +31,7 @@ If the contributor asks for help testing, set up the site for them, then give th
 
 ### Write the PR description
 
-`gh pr create --body` skips the PR template, so copy its sections from `.github/PULL_REQUEST_TEMPLATE.md` yourself. Say what you tested and how. Under `### Release Notes`, write a line for site owners. Leave it empty only if they won't notice the change, because an empty section keeps the PR out of the changelog.
+`gh pr create --body` skips the PR template, so copy its sections from `.github/PULL_REQUEST_TEMPLATE.md` yourself. Under `### Release Notes`, write a line for site owners. Leave it empty only if they won't notice the change, because an empty section keeps the PR out of the changelog.
 
 ## Agent skills
 
