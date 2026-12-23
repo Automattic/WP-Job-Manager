@@ -452,6 +452,65 @@ class WP_Test_WP_Job_Manager_Ajax extends WPJM_BaseTest {
 		$this->assertCount( 0, $result['_jobs'] );
 	}
 
+	/**
+	 * Regression: `[jobs job_types="..."]` must stay limited to its types on pages loaded over AJAX, even when it
+	 * lists as many types as the site has.
+	 *
+	 * @covers WP_Job_Manager_Ajax::get_listings
+	 */
+	public function test_get_listings_shortcode_type_limit_excludes_untyped_listings_when_it_lists_every_type() {
+		[ $typed, $untyped ] = $this->create_typed_and_untyped_listings();
+
+		$job_ids = $this->get_listing_ids_for_every_job_type( [ 'limit_job_types' => 'true' ] );
+
+		$this->assertContains( $typed, $job_ids );
+		$this->assertNotContains( $untyped, $job_ids, 'The first page leaves out listings without a type, so later pages must too.' );
+	}
+
+	/**
+	 * Ticking every job type in the filters form means "any type", so listings without a type are included.
+	 *
+	 * @covers WP_Job_Manager_Ajax::get_listings
+	 */
+	public function test_get_listings_every_type_ticked_includes_untyped_listings() {
+		[ $typed, $untyped ] = $this->create_typed_and_untyped_listings();
+
+		$job_ids = $this->get_listing_ids_for_every_job_type();
+
+		$this->assertContains( $typed, $job_ids );
+		$this->assertContains( $untyped, $job_ids );
+	}
+
+	private function create_typed_and_untyped_listings() {
+		$type    = $this->factory->term->create( [ 'taxonomy' => \WP_Job_Manager_Post_Types::TAX_LISTING_TYPE ] );
+		$typed   = $this->factory->job_listing->create();
+		$untyped = $this->factory->job_listing->create();
+		wp_set_object_terms( $typed, $type, \WP_Job_Manager_Post_Types::TAX_LISTING_TYPE );
+
+		return [ $typed, $untyped ];
+	}
+
+	private function get_listing_ids_for_every_job_type( $request = [] ) {
+		$this->set_up_job_listing_search_request();
+		$_REQUEST['filter_job_type'] = array_values( get_job_listing_types( 'id=>slug' ) );
+		$_REQUEST                    = array_merge( $_REQUEST, $request );
+
+		add_filter( 'job_manager_get_listings_result', [ $this, 'load_last_jobs_result' ], 10, 2 );
+		add_filter( 'wp_die_ajax_handler', [ $this, 'return_do_not_die' ] );
+		ob_start();
+		WP_Job_Manager_Ajax::instance()->get_listings();
+		$result = json_decode( ob_get_clean(), true );
+		remove_filter( 'wp_die_ajax_handler', [ $this, 'return_do_not_die' ] );
+		remove_filter( 'job_manager_get_listings_result', [ $this, 'load_last_jobs_result' ], 10 );
+
+		foreach ( array_keys( $request ) as $key ) {
+			unset( $_REQUEST[ $key ] );
+		}
+		$this->tear_down_job_listing_search_request();
+
+		return wp_list_pluck( $result['_jobs'], 'ID' );
+	}
+
 	private function set_up_job_listing_search_request() {
 		$_REQUEST['search_location']   = null;
 		$_REQUEST['search_keywords']   = null;

@@ -458,6 +458,10 @@ jQuery( document ).ready( function( $ ) {
 					categories = categories.split( ',' );
 				}
 
+				if ( job_types ) {
+					job_types = String( job_types ).split( ',' );
+				}
+
 				data = {
 					lang: job_manager_ajax_filters.lang,
 					search_categories: categories,
@@ -465,6 +469,7 @@ jQuery( document ).ready( function( $ ) {
 					search_location: location,
 					filter_post_status: post_status,
 					filter_job_type: job_types,
+					limit_job_types: !! job_types,
 					per_page: per_page,
 					orderby: orderby,
 					order: order,
