@@ -127,6 +127,7 @@ class WP_Job_Manager_Ajax {
 		$search_keywords    = isset( $_REQUEST['search_keywords'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['search_keywords'] ) ) : '';
 		$search_categories  = isset( $_REQUEST['search_categories'] ) ? wp_unslash( $_REQUEST['search_categories'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Input is sanitized below.
 		$filter_job_types   = isset( $_REQUEST['filter_job_type'] ) ? array_filter( array_map( 'sanitize_title', wp_unslash( (array) $_REQUEST['filter_job_type'] ) ) ) : null;
+		$limit_job_types    = isset( $_REQUEST['limit_job_types'] ) && 'true' === $_REQUEST['limit_job_types'];
 		$filter_post_status = isset( $_REQUEST['filter_post_status'] ) ? array_filter( array_map( 'sanitize_title', wp_unslash( (array) $_REQUEST['filter_post_status'] ) ) ) : null;
 		$order              = isset( $_REQUEST['order'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['order'] ) ) : 'DESC';
 		$orderby            = isset( $_REQUEST['orderby'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['orderby'] ) ) : 'featured';
@@ -187,14 +188,16 @@ class WP_Job_Manager_Ajax {
 			return;
 		}
 
+		// Ticking every type in the filters form means "any type", including listings without one. A shortcode
+		// without filters sends its types as a limit, so they always apply, as they do on its first page.
 		$types              = get_job_listing_types();
-		$job_types_filtered = ! is_null( $filter_job_types ) && count( $types ) !== count( $filter_job_types );
+		$job_types_filtered = ! is_null( $filter_job_types ) && ( $limit_job_types || count( $types ) !== count( $filter_job_types ) );
 
 		$args = [
 			'search_location'   => $search_location,
 			'search_keywords'   => $search_keywords,
 			'search_categories' => $search_categories,
-			'job_types'         => is_null( $filter_job_types ) || count( $types ) === count( $filter_job_types ) ? '' : $filter_job_types + [ 0 ],
+			'job_types'         => $job_types_filtered ? $filter_job_types + [ 0 ] : '',
 			'post_status'       => $filter_post_status,
 			'orderby'           => $orderby,
 			'order'             => $order,

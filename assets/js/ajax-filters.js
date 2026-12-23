@@ -469,6 +469,7 @@ jQuery( document ).ready( function( $ ) {
 					search_location: location,
 					filter_post_status: post_status,
 					filter_job_type: job_types,
+					limit_job_types: !! job_types,
 					per_page: per_page,
 					orderby: orderby,
 					order: order,
