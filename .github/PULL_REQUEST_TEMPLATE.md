@@ -8,6 +8,12 @@ Fixes #
 
 *
 
+### Checklist
+
+- [ ] Ran a simplify pass, then a code review, and fixed everything my change introduced, apart from minor findings. See "Review before you ask for review" in `AGENTS.md`.
+- [ ] Tested the change on a running site, following the testing instructions above, or it can't affect one.
+- [ ] `make lint` and `make test` pass, or this PR only changes docs.
+
 <!-- Add changelog entries meant for end-users. Leave empty to skip changelog. Delete section to use PR title. -->
 ### Release Notes
 
