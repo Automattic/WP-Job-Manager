@@ -4,19 +4,13 @@ Fixes #
 
 *
 
-### Pre-PR Review
-
-<!-- Summarize what reviewing the full branch against trunk found and what you fixed. If there were no findings, say so. Report security bugs that were there before your change through HackerOne, not here. See "Review before you ask for review" in AGENTS.md. -->
-
-*
-
 ### Testing Instructions
 
 *
 
 ### Checklist
 
-- [ ] Ran a simplify pass, then a code review, and fixed everything my change introduced, apart from minor findings.
+- [ ] Ran a simplify pass, then a code review, and fixed everything my change introduced, apart from minor findings. See "Review before you ask for review" in `AGENTS.md`.
 - [ ] Tested the change on a running site, following the testing instructions above, or it can't affect one.
 - [ ] `make lint` and `make test` pass.
 
