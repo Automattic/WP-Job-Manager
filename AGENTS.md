@@ -17,7 +17,7 @@ Repeat both steps until only minor findings, or none, are left. Fix the bugs you
 
 ### Test your change
 
-Set up the site as below, then run `make lint` and `make test`. Passing tests aren't enough, so try the change on a running site before you ask for review, and again after changes from review. For a bug, reproduce it first, then check that the fix makes it go away. For a feature, go through what the issue asks for. A change that can't affect a running site, such as docs, doesn't need any of this; say so in the PR description.
+Set up the site as below, then run `make lint` and `make test`. Passing tests aren't enough, so try the change on a running site before you ask for review, and again after changes from review. For a bug, reproduce it first, then check that the fix makes it go away. For a feature, go through what the issue asks for. A change that can't affect a running site, such as tests or tooling, doesn't need the site check, but still needs `make lint` and `make test`: follow steps 1 and 2 below, then run `make test-up` instead of `make up`. Only a docs-only change can skip those too. Say so in the PR description if you skip either.
 
 To set up the site:
 
@@ -27,7 +27,7 @@ To set up the site:
 
 `make test` looks for the plugin in a folder named `wp-job-manager`. If it can't find it, the checkout folder has a different name.
 
-If the contributor asks for help testing, set up the site for them, then give them the steps to reproduce the bug and to check the fix.
+If the contributor asks for help testing, set up the site for them, then give them the steps to check the change, and to reproduce the bug if there is one.
 
 ### Write the PR description
 
