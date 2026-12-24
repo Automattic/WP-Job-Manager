@@ -17,6 +17,7 @@ sftp-config.json
 /*.zip
 .idea
 .phpunit.result.cache
+/.phpcs.cache
 /.wp-env/
 .claude/
 
