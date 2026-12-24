@@ -52,7 +52,10 @@ test-up: ## Start WordPress test environment
 test-down: ## Stop WordPress test environment
 	$(WP_ENV_TESTS) stop
 
-test: ## Run PHPUnit tests (requires: make test-up)
+test: ## Run PHPUnit tests in several processes (requires: make test-up)
+	$(WP_ENV_TESTS) run cli --env-cwd=wp-content/plugins/wp-job-manager php tests/bin/phpunit-parallel.php
+
+test-serial: ## Run PHPUnit tests in one process (requires: make test-up)
 	$(WP_ENV_TESTS) run cli --env-cwd=wp-content/plugins/wp-job-manager vendor/bin/phpunit
 
 lint: ## Run PHP CodeSniffer
@@ -85,4 +88,4 @@ i18n: ## Regenerate translation POT file
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-15s\033[0m %s\n", $$1, $$2}'
 
-.PHONY: install install-hooks up down destroy logs test-up test-down test lint lint-fix build plugin-check release i18n help
+.PHONY: install install-hooks up down destroy logs test-up test-down test test-serial lint lint-fix build plugin-check release i18n help
