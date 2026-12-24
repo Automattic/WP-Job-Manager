@@ -23,7 +23,7 @@ endef
 install: ## Install dependencies (requires Node 20+, PHP/Composer)
 	$(check_node)
 	composer install
-	npm install
+	npm ci --prefer-offline --no-audit --no-fund
 
 install-hooks: ## Install git hooks (fail-fast guard against direct pushes to the default branch)
 	git config core.hooksPath .githooks
