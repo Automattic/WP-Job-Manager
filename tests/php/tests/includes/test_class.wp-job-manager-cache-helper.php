@@ -16,8 +16,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$initial_version = $this->make_version_older( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		// Manually trigger it.
@@ -41,8 +41,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$initial_version = $this->make_version_older( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		// This should trigger `WP_Job_Manager_Cache_Helper::flush_get_job_listings_cache()`.
@@ -67,8 +67,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$initial_version = $this->make_version_older( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		// This should NOT trigger `WP_Job_Manager_Cache_Helper::flush_get_job_listings_cache()`.
@@ -88,8 +88,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$initial_version = $this->make_version_older( self::GROUP_CACHE_KEY_JOB_LISTINGS );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		// Manually trigger with bad action.
@@ -102,7 +102,7 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$after_version_mark_filled = WP_Job_Manager_Cache_Helper::get_transient_version( self::GROUP_CACHE_KEY_JOB_LISTINGS );
 		$this->assertLessThan( $after_version_mark_filled, $initial_version );
 
-		$this->wee_sleep();
+		$after_version_mark_filled = $this->make_version_older( self::GROUP_CACHE_KEY_JOB_LISTINGS );
 
 		// Manually trigger with good action 'mark_not_filled'.
 		WP_Job_Manager_Cache_Helper::job_manager_my_job_do_action( 'mark_not_filled' );
@@ -133,8 +133,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( $cache_key );
+		$initial_version = $this->make_version_older( $cache_key );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( $cache_key );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		// wp_set_object_terms( $post->ID, $term->ID, $taxonomy_slug );.
@@ -167,8 +167,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( $cache_key );
+		$initial_version = $this->make_version_older( $cache_key );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( $cache_key );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		WP_Job_Manager_Cache_Helper::edited_term( $post->ID, [ $term ], $taxonomy_slug );
@@ -187,8 +187,8 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertGreaterThanOrEqual( time() - 1, $initial_version );
 		$this->assertLessThanOrEqual( time(), $initial_version );
 
-		$this->wee_sleep();
-		$middle_version = WP_Job_Manager_Cache_Helper::get_transient_version( $test_group );
+		$initial_version = $this->make_version_older( $test_group );
+		$middle_version  = WP_Job_Manager_Cache_Helper::get_transient_version( $test_group );
 		$this->assertEquals( $initial_version, $middle_version );
 
 		$refresh_version = WP_Job_Manager_Cache_Helper::get_transient_version( $test_group, true );
@@ -208,8 +208,6 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$initial_count = WP_Job_Manager_Cache_Helper::get_listings_count();
 		$this->assertEquals( count( $posts_pending ), $initial_count );
 
-		$this->wee_sleep();
-
 		// Create posts with normal actions fired.
 		$posts_pending_round_two = $this->factory->job_listing->create_many( 2, [ 'post_status' => 'pending' ] );
 
@@ -217,7 +215,6 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertEquals( count( $posts_pending ) + count( $posts_pending_round_two ), $middle_count );
 
 		// Covertly change post from published to pending.
-		$this->wee_sleep();
 		$published_post_id = $posts_shifted[] = array_pop( $posts_published );
 		$wpdb->update( $wpdb->posts, [ 'post_status' => 'pending' ], [ 'ID' => $published_post_id ] );
 
@@ -246,8 +243,6 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$initial_count = WP_Job_Manager_Cache_Helper::get_listings_count( 'post', 'publish' );
 		$this->assertEquals( count( $posts_published ), $initial_count );
 
-		$this->wee_sleep();
-
 		// Create posts with normal actions fired.
 		$posts_published_round_two = $this->factory->post->create_many( 2, [ 'post_status' => 'publish' ] );
 
@@ -255,7 +250,6 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertEquals( count( $posts_published ) + count( $posts_published_round_two ), $middle_count );
 
 		// Covertly change post from published to pending.
-		$this->wee_sleep();
 		$published_post_id = $posts_shifted[] = array_pop( $posts_published );
 		$wpdb->update( $wpdb->posts, [ 'post_status' => 'pending' ], [ 'ID' => $published_post_id ] );
 
@@ -283,7 +277,6 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		$this->assertEquals( count( $posts_pending ), $initial_count );
 
 		// Covertly change post from published to pending.
-		$this->wee_sleep();
 		$published_post_id = $posts_shifted[] = array_pop( $posts_published );
 		$wpdb->update( $wpdb->posts, [ 'post_status' => 'pending' ], [ 'ID' => $published_post_id ] );
 
@@ -327,11 +320,21 @@ class WP_Test_WP_Job_Manager_Cache_Helper extends WPJM_BaseTest {
 		return $post_types;
 	}
 
-	private function wee_sleep() {
-		$sec = $bump_sec = time();
-		while ( $sec === $bump_sec ) {
-			usleep( 10000 );
-			$bump_sec = time();
-		}
+	/**
+	 * Makes a group's version a second older. Versions are timestamps in seconds, so a new version
+	 * would otherwise be the same as one from earlier in the same test.
+	 *
+	 * @param string $group Group of transients.
+	 *
+	 * @return int The older version.
+	 */
+	private function make_version_older( $group ) {
+		$stored = get_transient( $group . '-transient-version' );
+		$this->assertNotFalse( $stored, 'The version should have been saved.' );
+
+		$version = $stored - 1;
+		set_transient( $group . '-transient-version', $version );
+
+		return $version;
 	}
 }
