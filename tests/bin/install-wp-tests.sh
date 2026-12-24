@@ -117,6 +117,8 @@ install_test_suite() {
 		sed $ioption "s/yourusernamehere/$DB_USER/" "$WP_TESTS_DIR"/wp-tests-config.php
 		sed $ioption "s/yourpasswordhere/$DB_PASS/" "$WP_TESTS_DIR"/wp-tests-config.php
 		sed $ioption "s|localhost|${DB_HOST}|" "$WP_TESTS_DIR"/wp-tests-config.php
+		# tests/bin/phpunit-parallel.php gives each of its processes its own tables with this.
+		sed $ioption "s/'wptests_'/getenv( 'WORDPRESS_TABLE_PREFIX' ) ?: 'wptests_'/" "$WP_TESTS_DIR"/wp-tests-config.php
 	fi
 
 }

@@ -19,6 +19,8 @@ wp-env provides a Docker-based WordPress environment with MySQL. Requires [Docke
     $ make test
     ```
 
+    This runs the tests in 4 processes at once, each with its own database tables. If a test only fails there, run `make test-serial` to run them all in one process and compare.
+
 4. Stop the environment when done:
     ```
     $ make down
