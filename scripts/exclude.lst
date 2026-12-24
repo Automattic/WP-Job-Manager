@@ -36,6 +36,7 @@ wp-job-manager/.husky/*
 wp-job-manager/.claude/*
 wp-job-manager/.out-of-scope/*
 wp-job-manager/.phpunit.result.cache
+wp-job-manager/.phpcs.cache
 wp-job-manager/.wp-env.json
 wp-job-manager/.wp-env.plugin-check.json
 wp-job-manager/plugin-check.csv
