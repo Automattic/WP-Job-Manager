@@ -110,7 +110,21 @@ class WP_Job_Manager_REST_API {
 		}
 		// Match the item route and its children (revisions, autosaves) — all of them can
 		// surface listing body data and must be gated on the parent post's view capability.
-		if ( ! preg_match( '#^/wp/v2/job-listings/(?P<id>\d+)(?:/[^?]*)?$#', (string) $request->get_route(), $matches ) ) {
+		// The pattern is derived from the post type's own REST registration rather than
+		// hard-coded, so a filtered rest_base or rest_namespace cannot strand the gate on
+		// a route core no longer serves. Case-insensitively: WP_REST_Server matches routes
+		// with the `i` flag, so /wp/v2/Job-Listings/5 dispatches to the same handler and
+		// must hit the same gate.
+		$post_type_object = get_post_type_object( WP_Job_Manager_Post_Types::PT_LISTING );
+		if ( ! $post_type_object || empty( $post_type_object->show_in_rest ) ) {
+			return $response;
+		}
+
+		$rest_namespace = is_string( $post_type_object->rest_namespace ) && '' !== $post_type_object->rest_namespace ? $post_type_object->rest_namespace : 'wp/v2';
+		$rest_base      = is_string( $post_type_object->rest_base ) && '' !== $post_type_object->rest_base ? $post_type_object->rest_base : $post_type_object->name;
+		$route_pattern  = '#^/' . preg_quote( trim( $rest_namespace, '/' ), '#' ) . '/' . preg_quote( $rest_base, '#' ) . '/(?P<id>\d+)(?:/[^?]*)?$#i';
+
+		if ( ! preg_match( $route_pattern, (string) $request->get_route(), $matches ) ) {
 			return $response;
 		}
 		$post_id = absint( $matches['id'] );
@@ -151,6 +165,18 @@ class WP_Job_Manager_REST_API {
 
 		// Password-protected listings are excluded from REST collections regardless of post-type config.
 		$args['has_password'] = false;
+
+		// Match get_job_listings(): expired listings are left out of listing queries unless the
+		// site chose to show them. Without this, the publicly registered 'expired' status can be
+		// requested on the collection route by anyone. Requesters who may edit listings keep the
+		// statuses they asked for; core enforces per-status permission for non-public statuses.
+		$post_type_object = get_post_type_object( WP_Job_Manager_Post_Types::PT_LISTING );
+		if (
+			intval( get_option( 'job_manager_hide_expired', get_option( 'job_manager_hide_expired_content', 1 ) ) )
+			&& ( ! $post_type_object || ! current_user_can( $post_type_object->cap->edit_posts ) )
+		) {
+			$args['post_status'] = 'publish';
+		}
 
 		if ( 1 !== absint( get_option( 'job_manager_hide_filled_positions' ) ) ) {
 			return $args;
@@ -203,6 +229,16 @@ class WP_Job_Manager_REST_API {
 		$is_viewcap_blocked  = ! job_manager_user_can_view_job_listing( $post->ID );
 		$is_blocked          = $is_password_blocked || $is_viewcap_blocked;
 
+		// The single listing view replaces an expired listing's whole body with an "expired"
+		// notice when hiding expired content is on (the default); only the title remains.
+		// The REST item withholds the same fields — the status is registered public, so
+		// nothing upstream blocks the read. Visitors who may edit the listing see it in
+		// full, as they do on the job dashboard.
+		$is_expired_blocked = ! $is_blocked
+			&& 'expired' === $post->post_status
+			&& get_option( 'job_manager_hide_expired_content', 1 )
+			&& ! job_manager_user_can_edit_job( $post->ID );
+
 		// An edit-capable user hitting a *password-only* protected listing legitimately needs
 		// the raw fields and editor metadata to operate Gutenberg (WP core's controller permits
 		// the request precisely because of edit_post). WP core itself still blanks
@@ -242,11 +278,34 @@ class WP_Job_Manager_REST_API {
 			if ( array_key_exists( 'featured_media', $data ) ) {
 				$data['featured_media'] = 0;
 			}
+			// The guid carries the permalink with the title slug, so it identifies the
+			// listing just as the blanked link and slug would.
+			if ( isset( $data['guid']['rendered'] ) ) {
+				$data['guid']['rendered'] = '';
+			}
+			if ( isset( $data['guid']['raw'] ) ) {
+				$data['guid']['raw'] = '';
+			}
 			// Links live on WP_REST_Response's private $links property and are merged into the
 			// serialized `_links` block later by WP_REST_Server::response_to_data(); they are not
 			// present in $data at this point, so remove_link() is the only effective way to drop
 			// the featured-media link before serialization.
 			$response->remove_link( 'https://api.w.org/featuredmedia' );
+			$data['meta'] = [];
+			$response->set_data( $data );
+
+			return $response;
+		}
+
+		if ( $is_expired_blocked ) {
+			foreach ( [ 'content', 'excerpt' ] as $field ) {
+				if ( isset( $data[ $field ]['rendered'] ) ) {
+					$data[ $field ]['rendered'] = '';
+				}
+				if ( isset( $data[ $field ]['raw'] ) ) {
+					$data[ $field ]['raw'] = '';
+				}
+			}
 			$data['meta'] = [];
 			$response->set_data( $data );
 
