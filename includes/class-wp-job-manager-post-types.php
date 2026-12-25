@@ -58,6 +58,14 @@ class WP_Job_Manager_Post_Types {
 	public const CAP_EDIT_LISTINGS = 'edit_job_listings';
 
 	/**
+	 * Plugin-generated media markup kept through the untrusted-media pass, keyed by its
+	 * single-use placeholder token. See protect_listing_media_output().
+	 *
+	 * @var string[]
+	 */
+	private static $protected_media = [];
+
+	/**
 	 * Constant for the capability name used for editing others job listings.
 	 */
 	public const CAP_EDIT_OTHERS_LISTINGS = 'edit_others_job_listings';
@@ -179,11 +187,28 @@ class WP_Job_Manager_Post_Types {
 		add_action( 'job_manager_check_for_expired_jobs', [ $this, 'check_for_expired_jobs' ] );
 		add_action( 'job_manager_delete_old_previews', [ $this, 'delete_old_previews' ] );
 
+		add_action( 'delete_attachment', [ $this, 'keep_shared_attachment_files' ], 10, 2 );
+
 		add_action( 'transition_post_status', [ $this, 'transition_post_status' ], 10, 3 );
 
 		add_action( 'wp_head', [ $this, 'noindex_expired_filled_job_listings' ], 0 );
 		add_action( 'wp_footer', [ $this, 'output_structured_data' ] );
 		add_filter( 'wp_sitemaps_posts_query_args', [ $this, 'sitemaps_maybe_hide_filled' ], 10, 2 );
+		add_filter( 'wp_sitemaps_post_types', [ $this, 'sitemaps_maybe_hide_restricted_post_type' ] );
+
+		add_filter( 'the_job_description', [ $this, 'filter_job_description' ], 1, 2 );
+		add_filter( 'the_content', [ $this, 'filter_listing_content' ], 7 );
+		// Run after autoembed (8), do_blocks (9) and do_shortcode (11) so media they produce is removed too.
+		add_filter( 'the_job_description', [ $this, 'strip_untrusted_listing_media' ], 20, 2 );
+		add_filter( 'the_content', [ $this, 'strip_untrusted_listing_media' ], 20 );
+		// After wpautop, shortcode_unautop and strip_shortcodes (10).
+		add_filter( 'the_job_description', [ $this, 'expand_filtered_description_shortcodes' ], 11, 2 );
+		add_filter( 'the_content', [ $this, 'restore_single_job_content' ], PHP_INT_MAX );
+		add_filter( 'tiny_mce_plugins', [ $this, 'disable_untrusted_editor_previews' ] );
+		add_filter( 'embed_oembed_discover', [ $this, 'limit_embed_discovery' ] );
+		add_filter( 'embed_oembed_html', [ $this, 'limit_listing_embeds' ], 10, 4 );
+		add_filter( 'wp_embed_handler_video', [ $this, 'limit_listing_media_embeds' ], 10, 3 );
+		add_filter( 'wp_embed_handler_audio', [ $this, 'limit_listing_media_embeds' ], 10, 3 );
 
 		add_filter( 'the_job_description', 'wptexturize' );
 		add_filter( 'the_job_description', 'convert_smilies' );
@@ -212,6 +237,7 @@ class WP_Job_Manager_Post_Types {
 
 		add_action( 'parse_query', [ $this, 'add_feed_query_args' ] );
 		add_action( 'pre_get_posts', [ $this, 'gate_feed_query_for_listings' ] );
+		add_action( 'pre_get_posts', [ $this, 'gate_archive_query_for_listings' ] );
 		add_action( 'pre_get_posts', [ $this, 'gate_search_query_for_listings' ] );
 		add_filter( 'oembed_response_data', [ $this, 'gate_oembed_response_for_listings' ], 10, 2 );
 
@@ -607,16 +633,821 @@ class WP_Job_Manager_Post_Types {
 	 * @param string $post_content Post content to filter.
 	 */
 	public static function output_kses_post( $post_content ) {
-		echo wp_kses( $post_content, self::kses_allowed_html() );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
+		echo self::kses_listing_html( $post_content, self::kses_allowed_html() );
+	}
+
+	/**
+	 * Filters HTML that holds text from a listing, for printing. Use this in place of wp_kses() and
+	 * wp_kses_post() after text was prepared with encode_brackets().
+	 *
+	 * The HTML filter in WordPress 7.2 drops the zero from an encoded bracket, which makes it one that
+	 * WordPress turns back into a bracket while it expands shortcodes. See encode_brackets().
+	 *
+	 * @since 2.4.13
+	 *
+	 * @param string       $html         HTML to filter.
+	 * @param array|string $allowed_html Allowed HTML, as for wp_kses(). Defaults to what posts allow.
+	 * @return string
+	 */
+	public static function kses_listing_html( $html, $allowed_html = 'post' ) {
+		return strtr(
+			wp_kses( $html, $allowed_html ),
+			[
+				'&#91;' => '&#091;',
+				'&#93;' => '&#093;',
+			]
+		);
+	}
+
+	/**
+	 * Files that must not be removed while an attachment sharing them is deleted.
+	 *
+	 * @var string[]
+	 */
+	private static $shared_attachment_files = [];
+
+	/**
+	 * Keeps an attachment's files on disk when another attachment still references the same
+	 * file: deleting a job listing's attachment then removes only the attachment itself.
+	 *
+	 * @since 2.4.10
+	 * @access private
+	 *
+	 * @param int     $attachment_id Attachment being deleted.
+	 * @param WP_Post $attachment    Attachment post, when available.
+	 */
+	public function keep_shared_attachment_files( $attachment_id, $attachment = null ) {
+		$attachment = $attachment ? $attachment : get_post( $attachment_id );
+
+		if ( ! $attachment || ! $attachment->post_parent || self::PT_LISTING !== get_post_type( $attachment->post_parent ) ) {
+			return;
+		}
+
+		$relative_path = get_post_meta( $attachment_id, '_wp_attached_file', true );
+
+		if ( ! $relative_path ) {
+			return;
+		}
+
+		$other_attachments = get_posts(
+			[
+				'post_type'        => 'attachment',
+				'post_status'      => 'any',
+				'post__not_in'     => [ $attachment_id ], // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- One post.
+				'posts_per_page'   => 1,
+				'fields'           => 'ids',
+				'meta_key'         => '_wp_attached_file', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'       => $relative_path, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'suppress_filters' => false,
+			]
+		);
+
+		if ( ! $other_attachments ) {
+			return;
+		}
+
+		self::$shared_attachment_files = array_merge( self::$shared_attachment_files, $this->attachment_file_paths( $attachment_id ) );
+
+		add_filter( 'wp_delete_file', [ $this, 'skip_shared_file_delete' ] );
+	}
+
+	/**
+	 * Keeps a file out of an attachment deletion when it was marked as still referenced.
+	 *
+	 * @since 2.4.10
+	 * @access private
+	 *
+	 * @param string $path File about to be deleted.
+	 * @return string Empty string to keep the file, or the path unchanged.
+	 */
+	public function skip_shared_file_delete( $path ) {
+		$key = array_search( wp_normalize_path( (string) $path ), self::$shared_attachment_files, true );
+
+		if ( false === $key ) {
+			return $path;
+		}
+
+		unset( self::$shared_attachment_files[ $key ] );
+
+		return '';
+	}
+
+	/**
+	 * Every file on disk that deleting the attachment would remove.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return string[] Normalized absolute paths.
+	 */
+	private function attachment_file_paths( $attachment_id ) {
+		$paths = [];
+		$file  = get_attached_file( $attachment_id, true );
+
+		if ( ! $file ) {
+			return $paths;
+		}
+
+		$paths[] = $file;
+		$dir     = dirname( $file );
+		$meta    = wp_get_attachment_metadata( $attachment_id );
+
+		$original_image = wp_get_original_image_path( $attachment_id, true );
+		if ( $original_image ) {
+			$paths[] = $original_image;
+		}
+
+		if ( is_array( $meta ) && ! empty( $meta['sizes'] ) ) {
+			foreach ( $meta['sizes'] as $size ) {
+				if ( ! empty( $size['file'] ) ) {
+					$paths[] = path_join( $dir, $size['file'] );
+				}
+			}
+		}
+
+		$backup_sizes = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
+
+		if ( is_array( $backup_sizes ) ) {
+			foreach ( $backup_sizes as $size ) {
+				if ( ! empty( $size['file'] ) ) {
+					$paths[] = path_join( $dir, $size['file'] );
+				}
+			}
+		}
+
+		return array_map( 'wp_normalize_path', $paths );
+	}
+
+	/**
+	 * Restricts listing content written by an author who can't post unfiltered HTML: the content
+	 * is limited to the listing's allowed tags, and its shortcodes are not expanded.
+	 *
+	 * @since 2.4.9
+	 *
+	 * @param string  $content Listing content.
+	 * @param WP_Post $post    Job listing.
+	 * @return string
+	 */
+	public static function restrict_listing_content( $content, $post ) {
+		if ( self::is_trusted_listing( $post ) ) {
+			return $content;
+		}
+
+		return self::restrict_content_html( $content );
+	}
+
+	/**
+	 * Restricts HTML content to the listing's allowed tags, with shortcodes and blocks kept
+	 * as the text that was written instead of being expanded.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @param string $content HTML content.
+	 * @return string
+	 */
+	public static function restrict_content_html( $content ) {
+		$content = wp_kses( $content, self::restricted_allowed_html() );
+		// Not strip_shortcodes(): that would remove the text inside enclosing shortcodes with them.
+		$content = job_manager_unwrap_shortcodes( $content );
+
+		// Drop block delimiters so dynamic blocks aren't rendered from the content later.
+		$content = preg_replace( '/<!--\s*\/?wp:.*?-->/s', '', $content );
+
+		// Keep any remaining brackets, such as an escaped [[shortcode]], from being expanded later.
+		return self::encode_brackets( self::encode_brackets_in_tags( $content ) );
+	}
+
+	/**
+	 * The listing whose content is passing through the content filters. A description can be
+	 * requested for a listing other than the current post, and the embed filters aren't told
+	 * which post they are working on.
+	 *
+	 * @var WP_Post|null
+	 */
+	private static $listing_in_progress = null;
+
+	/**
+	 * Gets the untrusted listing whose content is being processed: the one the content filters
+	 * were started for, or else the current post.
+	 *
+	 * @return WP_Post|null The listing, or null when the content isn't an untrusted listing's.
+	 */
+	private static function get_untrusted_listing_in_progress() {
+		$post = self::$listing_in_progress ? self::$listing_in_progress : self::get_listing_for_content();
+
+		return $post && ! self::is_trusted_listing( $post ) ? $post : null;
+	}
+
+	/**
+	 * Percent-encodes bracket characters inside HTML tags, so nothing in an attribute is read as
+	 * a shortcode.
+	 *
+	 * Encoding a bracket as a character reference only holds in text. Inside a tag, the HTML
+	 * filter decodes attribute values and writes them back, which turns the reference into a
+	 * bracket again, and WordPress expands shortcodes found in attribute values. So inside tags
+	 * the bracket itself is replaced, however it was written.
+	 *
+	 * The content is split into tags the same way WordPress splits it to look for shortcodes,
+	 * so both agree on what a tag is, including in markup that isn't well formed. In each tag,
+	 * every bracket character is replaced, and so is every character reference that PHP
+	 * decodes to a bracket. No list of the ways to write a bracket is kept here.
+	 *
+	 * @since 2.4.11
+	 * @since 2.4.12 Public.
+	 *
+	 * @param string $content HTML content.
+	 * @return string
+	 */
+	public static function encode_brackets_in_tags( $content ) {
+		$brackets = [
+			'[' => '%5B',
+			']' => '%5D',
+		];
+
+		$parts = wp_html_split( $content );
+
+		foreach ( $parts as $index => $part ) {
+			if ( '' === $part || '<' !== $part[0] ) {
+				continue;
+			}
+
+			// A decimal, hexadecimal or named reference, with or without its semicolon.
+			$part = preg_replace_callback(
+				'/&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);?/i',
+				function ( $reference ) use ( $brackets ) {
+					$character = html_entity_decode( rtrim( $reference[0], ';' ) . ';', ENT_QUOTES | ENT_HTML5 );
+
+					return isset( $brackets[ $character ] ) ? $brackets[ $character ] : $reference[0];
+				},
+				$part
+			);
+
+			$parts[ $index ] = strtr( $part, $brackets );
+		}
+
+		return implode( '', $parts );
+	}
+
+	/**
+	 * Percent-encodes bracket characters in a URL from a listing field, however they were written, so that no part
+	 * of the URL is read as a shortcode where it is printed.
+	 *
+	 * A URL can hold a bracket outside its path, where cleaning it as a URL keeps the bracket: the host part allows
+	 * them. It can also hold a character reference to one, which is a bracket again once the HTML filter has decoded
+	 * the attribute it was printed in. The URL is decoded until it stops changing to find out, and is returned as it
+	 * was given when it has no bracket in any form.
+	 *
+	 * @since 2.4.12
+	 *
+	 * @param string $url URL, not yet escaped for output.
+	 * @return string
+	 */
+	public static function encode_brackets_in_url( $url ) {
+		$url     = (string) $url;
+		$decoded = $url;
+
+		for ( $pass = 0; $pass < 5; $pass++ ) {
+			// A decimal, hexadecimal or named reference, with or without its semicolon.
+			$next = preg_replace_callback(
+				'/&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);?/i',
+				function ( $reference ) {
+					$complete = rtrim( $reference[0], ';' ) . ';';
+					$decoded  = html_entity_decode( $complete, ENT_QUOTES | ENT_HTML5 );
+
+					// Not a reference to anything: leave it as it was written.
+					return $decoded === $complete ? $reference[0] : $decoded;
+				},
+				$decoded
+			);
+
+			if ( null === $next || $next === $decoded ) {
+				break;
+			}
+
+			$decoded = $next;
+		}
+
+		// Still changing: nothing meant as a URL is encoded this many times over.
+		if ( 5 === $pass ) {
+			return '';
+		}
+
+		if ( false === strpbrk( $decoded, '[]' ) ) {
+			return $url;
+		}
+
+		return strtr(
+			$decoded,
+			[
+				'[' => '%5B',
+				']' => '%5D',
+			]
+		);
+	}
+
+	/**
+	 * Stops WordPress from fetching a URL to discover an embed while it processes the content of
+	 * an untrusted listing. The URL was chosen by the listing's author; embeds from the providers
+	 * WordPress already knows don't need discovery and still work.
+	 *
+	 * @since 2.4.11
+	 * @access private
+	 *
+	 * @param bool $discover Whether discovery is enabled.
+	 * @return bool
+	 */
+	public function limit_embed_discovery( $discover ) {
+		return self::get_untrusted_listing_in_progress() ? false : $discover;
+	}
+
+	/**
+	 * Shows a link instead of a media player for the address of a media file in an untrusted
+	 * listing. WordPress turns such an address into a player shortcode, which is only removed
+	 * again where the media pass runs; a link needs nothing after it.
+	 *
+	 * @since 2.4.11
+	 * @access private
+	 *
+	 * @param string $html Shortcode for the player.
+	 * @param array  $attr Embed attributes.
+	 * @param string $url  URL of the media file.
+	 * @return string
+	 */
+	public function limit_listing_media_embeds( $html, $attr, $url ) {
+		if ( ! self::get_untrusted_listing_in_progress() ) {
+			return $html;
+		}
+
+		return '<a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a>';
+	}
+
+	/**
+	 * Replaces an embed in an untrusted listing with a link unless it comes from a provider
+	 * WordPress already knows. This also covers embeds that were discovered and cached before
+	 * discovery was limited. Brackets in the embeds that are kept are encoded, for any listing.
+	 *
+	 * @since 2.4.11
+	 * @access private
+	 *
+	 * @param string|false $html    Embed markup.
+	 * @param string       $url     URL that was embedded.
+	 * @param array        $attr    Embed attributes.
+	 * @param int          $post_id Post the embed belongs to.
+	 * @return string|false
+	 */
+	public function limit_listing_embeds( $html, $url, $attr = [], $post_id = 0 ) {
+		// WordPress passes the current post, which isn't always the listing being processed.
+		if ( self::$listing_in_progress ) {
+			$post = self::$listing_in_progress;
+		} else {
+			$post = self::get_listing_for_content( $post_id ? get_post( $post_id ) : null );
+		}
+
+		if ( ! $html || ! $post ) {
+			return $html;
+		}
+
+		if ( self::is_trusted_listing( $post ) || _wp_oembed_get_object()->get_provider( $url, [ 'discover' => false ] ) ) {
+			return self::encode_brackets_in_embed( $html );
+		}
+
+		return $GLOBALS['wp_embed']->maybe_make_link( $url );
+	}
+
+	/**
+	 * Encodes the brackets in markup from an embed provider, so none of it is read as a shortcode.
+	 *
+	 * The markup can hold text anyone wrote, such as the text of a post on a social network. That
+	 * is so whoever the listing's author is, so this doesn't depend on whether the listing is trusted.
+	 *
+	 * @since 2.4.13
+	 * @access private
+	 *
+	 * @param string|false $html Embed markup, or false when there is no embed.
+	 * @return string|false
+	 */
+	public static function encode_brackets_in_embed( $html ) {
+		return is_string( $html ) ? self::encode_brackets( self::encode_brackets_in_tags( $html ) ) : $html;
+	}
+
+	/**
+	 * Encodes bracket characters so the text is displayed and never read as a shortcode.
+	 *
+	 * The zero-padded form matters. WordPress uses `&#91;` and `&#93;` as its own placeholders
+	 * while it expands shortcodes and turns every one of them back into a bracket afterwards,
+	 * including any that were printed by a shortcode during that pass. Text encoded that way is
+	 * a live shortcode again for whatever processes the content next. The padded form is left
+	 * alone, so text that was encoded the other way before is re-encoded too.
+	 *
+	 * @since 2.4.11
+	 *
+	 * @param string $text Text or HTML.
+	 * @return string
+	 */
+	public static function encode_brackets( $text ) {
+		return strtr(
+			(string) $text,
+			[
+				'['     => '&#091;',
+				']'     => '&#093;',
+				'&#91;' => '&#091;',
+				'&#93;' => '&#093;',
+			]
+		);
+	}
+
+	/**
+	 * Whether a listing's content is trusted to use shortcodes, blocks and media.
+	 *
+	 * @since 2.4.9
+	 * @since 2.4.10 Public.
+	 *
+	 * @param WP_Post $post Job listing.
+	 * @return bool
+	 */
+	public static function is_trusted_listing( $post ) {
+		/**
+		 * Filter whether a listing's content may use shortcodes, blocks and media.
+		 *
+		 * Descriptions can be submitted from the frontend by guests and subscribers, so by default
+		 * only listings whose author can edit job listings have their shortcodes and blocks
+		 * expanded, keep media elements, and get media previews in the editor.
+		 *
+		 * @since 2.4.9
+		 * @since 2.4.10 `$post` can be null, when a submission is checked before it is saved.
+		 *
+		 * @param bool         $allow_shortcodes True when the listing author can edit job listings.
+		 * @param WP_Post|null $post             Job listing, or null when the submission has no post yet.
+		 */
+		return (bool) apply_filters( 'job_manager_job_description_allow_shortcodes', user_can( (int) $post->post_author, self::CAP_EDIT_LISTINGS ), $post );
+	}
+
+	/**
+	 * Gets the job listing to restrict content for: the one given, or else the global post.
+	 *
+	 * @param WP_Post|null $post Job listing, if known.
+	 * @return WP_Post|null The job listing, or null when the content isn't a job listing's.
+	 */
+	private static function get_listing_for_content( $post = null ) {
+		$post = $post instanceof WP_Post ? $post : get_post();
+
+		return $post && self::PT_LISTING === $post->post_type ? $post : null;
+	}
+
+	/**
+	 * Removes media elements, keeping their fallback content such as a download link.
+	 *
+	 * @param string $content HTML content.
+	 * @return string
+	 */
+	private static function remove_media_elements( $content ) {
+		// The tag name must end at whitespace, a slash or `>`, so custom elements such as <video-player> are kept.
+		$content = preg_replace( '#</?(?:video|audio|source|track)(?=[\s/>])(?:[^<>"\']|"[^"]*"|\'[^\']*\')*>#i', '', $content );
+
+		// Encode what's left, such as malformed or joined-up tags, so it can't be parsed as a media element.
+		return preg_replace( '#<(\s*/?\s*(?:video|audio|source|track)(?=[\s/>]))#i', '&lt;$1', $content );
+	}
+
+	/**
+	 * The allowed tags for content from an author who can't post unfiltered HTML. Media elements
+	 * are excluded: media players build interactive menus from their markup, so they aren't safe
+	 * with values an untrusted submitter supplies. Iframes are excluded too: they would put a
+	 * page of the submitter's choosing inside the listing, and in front of a moderator opening
+	 * a pending listing. Embeds for trusted providers don't come from the author's markup, so
+	 * they are unaffected.
+	 *
+	 * @since 2.4.9
+	 * @since 2.4.10 `iframe` is no longer allowed.
+	 *
+	 * @return array
+	 */
+	private static function restricted_allowed_html() {
+		$allowed_html = self::kses_allowed_html();
+
+		unset( $allowed_html['video'], $allowed_html['audio'], $allowed_html['source'], $allowed_html['track'], $allowed_html['iframe'] );
+
+		return $allowed_html;
+	}
+
+	/**
+	 * Removes media elements from untrusted listing content after other filters have run, so a
+	 * media player can't be built from a bare media URL that was auto-embedded or from markup a
+	 * later filter produced.
+	 *
+	 * @since 2.4.9
+	 *
+	 * @param string       $content Content being filtered.
+	 * @param WP_Post|null $post    Job listing the content belongs to. Defaults to the global post.
+	 * @return string
+	 */
+	public function strip_untrusted_listing_media( $content, $post = null ) {
+		// The last of the filters that process a listing's content.
+		self::$listing_in_progress = null;
+
+		$post = self::get_listing_for_content( $post );
+		if ( ! $post || self::is_trusted_listing( $post ) ) {
+			return $content;
+		}
+
+		// Only media elements are removed: on the single listing page this runs over the whole
+		// listing template, which has buttons and forms that must be kept.
+		$content = self::remove_media_elements( $content );
+
+		return self::restore_protected_media( $content );
+	}
+
+	/**
+	 * Keeps a piece of plugin-generated media markup through strip_untrusted_listing_media().
+	 *
+	 * The media pass can't tell the plugin's own markup, such as the company video player built
+	 * by WordPress from the listing's saved URL, from markup the author wrote. Plugin-generated
+	 * markup is swapped for a single-use random placeholder before the pass and swapped back
+	 * after it. The placeholder is generated server-side at render time, so content the author
+	 * wrote beforehand can never name one.
+	 *
+	 * Trusted listings, and output printed outside the filtered content (where no media pass
+	 * runs), are returned unchanged. The restored markup re-enters the content after
+	 * `do_shortcode` has already run, and no shortcodes in it are expanded here: it can hold
+	 * text from an embedded page.
+	 *
+	 * Generated markup still carries listing data, such as the URL the player was built from.
+	 * Markup that doesn't pass is_inert_media_markup() is not kept or returned, for any listing.
+	 *
+	 * @since 2.4.10
+	 * @since 2.4.11 Returns an empty string for markup that fails is_inert_media_markup().
+	 * @since 2.4.13 No longer expands shortcodes in the markup.
+	 *
+	 * @param string           $html Plugin-generated markup to keep.
+	 * @param int|WP_Post|null $post Job listing the markup belongs to. Defaults to the global post.
+	 * @return string The markup, or the placeholder that will be swapped back for it.
+	 */
+	public static function protect_listing_media_output( $html, $post = null ) {
+		if ( ! self::is_inert_media_markup( $html ) ) {
+			return '';
+		}
+
+		$post = self::get_listing_for_content( get_post( $post ) );
+
+		if ( ! $post || self::is_trusted_listing( $post ) || ( ! doing_filter( 'the_content' ) && ! doing_filter( 'the_job_description' ) ) ) {
+			return $html;
+		}
+
+		$token = 'wpjm-protected-media-' . wp_generate_password( 24, false );
+
+		self::$protected_media[ $token ] = $html;
+
+		return '<!-- ' . $token . ' -->';
+	}
+
+	/**
+	 * Prepares a URL from a listing field for use as the source of a media player or embed.
+	 *
+	 * A media URL is listing data like any other field, whoever builds the markup around it:
+	 * players read it back from the page and build their own interface from it. So the URL has
+	 * to be the same string as text, as an attribute value and as a decoded attribute value.
+	 * It is used only if all of these hold, and is otherwise treated as empty:
+	 *
+	 * - cleaning it as a URL a second time doesn't change it;
+	 * - decoding it as HTML doesn't change it, so it carries no character references;
+	 * - it has no quote, angle bracket or space, which would end an attribute or start a tag.
+	 *
+	 * This applies to every listing, trusted or not: a URL that fails is never a working media
+	 * URL. Bracket characters are percent-encoded so the URL is never read as a shortcode.
+	 *
+	 * @since 2.4.11
+	 *
+	 * @param mixed $url URL from a listing field.
+	 * @return string The URL, or an empty string when it can't be used as a media source.
+	 */
+	public static function sanitize_media_url( $url ) {
+		if ( ! is_string( $url ) ) {
+			return '';
+		}
+
+		// An ampersand that was saved encoded is still just a separator. Whatever this leaves
+		// is checked below.
+		$url = str_replace( '&amp;', '&', $url );
+		$url = esc_url_raw( trim( $url ), [ 'http', 'https' ] );
+		$url = strtr(
+			$url,
+			[
+				'[' => '%5B',
+				']' => '%5D',
+			]
+		);
+
+		if ( '' === $url ) {
+			return '';
+		}
+
+		// Cleaning removes characters, which can join the text around them into something
+		// new. The cleaned URL is what gets checked, and it must already be in its final form.
+		if ( esc_url_raw( $url, [ 'http', 'https' ] ) !== $url ) {
+			return '';
+		}
+
+		if ( html_entity_decode( $url, ENT_QUOTES | ENT_HTML5 ) !== $url ) {
+			return '';
+		}
+
+		if ( preg_match( '/[<>"\'`\s]/', $url ) ) {
+			return '';
+		}
+
+		return $url;
+	}
+
+	/**
+	 * Checks that media markup built from listing data has nothing in its attributes that could
+	 * be read as markup once a player or script copies an attribute value back into the page.
+	 *
+	 * Escaping keeps a value inside its attribute, but the browser decodes the attribute, and
+	 * media players write the decoded value into their own interface. This reads the values as
+	 * the browser will, using WordPress's HTML parser. After decoding, a URL attribute of any
+	 * element must be free of angle brackets and quotes, and any other attribute of a media
+	 * element must be free of angle brackets. Quotes are allowed there: player settings are
+	 * often JSON in an attribute.
+	 *
+	 * @since 2.4.11
+	 *
+	 * @param string $html Markup to check.
+	 * @return bool False when the markup must not be printed.
+	 */
+	public static function is_inert_media_markup( $html ) {
+		if ( ! is_string( $html ) ) {
+			return false;
+		}
+
+		$media_tags     = [ 'VIDEO', 'AUDIO', 'SOURCE', 'TRACK', 'EMBED', 'OBJECT' ];
+		$url_attributes = [ 'src', 'href', 'poster', 'data', 'srcset' ];
+		$tags           = new WP_HTML_Tag_Processor( $html );
+
+		while ( $tags->next_tag() ) {
+			$is_media_tag = in_array( $tags->get_tag(), $media_tags, true );
+
+			foreach ( (array) $tags->get_attribute_names_with_prefix( '' ) as $name ) {
+				$is_url_attribute = in_array( $name, $url_attributes, true );
+				if ( ! $is_media_tag && ! $is_url_attribute ) {
+					continue;
+				}
+
+				$value = $tags->get_attribute( $name );
+				if ( ! is_string( $value ) ) {
+					continue;
+				}
+
+				// Decoded once more, so a value that only becomes markup when something decodes
+				// it a second time is refused as well.
+				$value = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5 );
+
+				if ( preg_match( $is_url_attribute ? '/[<>"\'`]/' : '/[<>]/', $value ) ) {
+					return false;
+				}
+
+				if ( ! class_exists( 'WP_HTML_Decoder' ) && self::has_reference_left_before_wp_66( $value ) ) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Checks a decoded attribute value for a character reference that WordPress 6.4 and 6.5
+	 * leave encoded but browsers decode.
+	 *
+	 * From 6.6 the HTML parser decodes attribute values the way browsers do. Before that it
+	 * used PHP's decoder, which only accepts a reference that ends with a semicolon. Browsers
+	 * also accept numeric references, and the references for quotes and angle brackets,
+	 * without one. A value that still has one of those is treated as not decoded.
+	 *
+	 * Can be removed when the minimum WordPress version is 6.6.
+	 *
+	 * @param string $value Attribute value, decoded.
+	 * @return bool
+	 */
+	private static function has_reference_left_before_wp_66( $value ) {
+		// A browser doesn't decode a named reference without a semicolon when a letter, digit
+		// or equals sign follows it, as in the query string `?lt=1&gt=2`.
+		return 1 === preg_match( '/&#x?[0-9a-f]|&(?:lt|gt|quot|apos)(?![a-z0-9=])/i', $value );
+	}
+
+	/**
+	 * Sanitize media URL meta fields, such as the company video.
+	 *
+	 * @since 2.4.11
+	 *
+	 * @param string $meta_value Value of meta field that needs sanitization.
+	 * @return string
+	 */
+	public static function sanitize_meta_field_media_url( $meta_value ) {
+		return self::sanitize_media_url( $meta_value );
+	}
+
+	/**
+	 * Swaps back the markup protected by protect_listing_media_output(). Placeholders are
+	 * single-use, and an unknown placeholder, such as one written into listing content by its
+	 * author, is left alone as the inert comment it is.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @param string $content Content after the media pass.
+	 * @return string
+	 */
+	private static function restore_protected_media( $content ) {
+		if ( empty( self::$protected_media ) || false === strpos( $content, 'wpjm-protected-media-' ) ) {
+			return $content;
+		}
+
+		foreach ( self::$protected_media as $token => $html ) {
+			$placeholder = '<!-- ' . $token . ' -->';
+
+			if ( false !== strpos( $content, $placeholder ) ) {
+				$content = str_replace( $placeholder, $html, $content );
+				unset( self::$protected_media[ $token ] );
+			}
+		}
+
+		return $content;
+	}
+
+	/**
+	 * Restricts the job description passed through `the_job_description`, including by templates
+	 * that pass the raw post content.
+	 *
+	 * @since 2.4.9
+	 *
+	 * @param string       $description Job description.
+	 * @param WP_Post|null $post        Job listing the description belongs to. Defaults to the global post.
+	 * @return string
+	 */
+	public function filter_job_description( $description, $post = null ) {
+		$post = self::get_listing_for_content( $post );
+
+		self::$listing_in_progress = $post;
+
+		if ( ! $post ) {
+			return $description;
+		}
+
+		return self::restrict_listing_content( $description, $post );
+	}
+
+	/**
+	 * Turns off the editor's media previews (wpview) for listings by untrusted authors, so the
+	 * editor doesn't build media players from their content.
+	 *
+	 * @since 2.4.9
+	 *
+	 * @param string[] $plugins TinyMCE plugins.
+	 * @return string[]
+	 */
+	public function disable_untrusted_editor_previews( $plugins ) {
+		if ( ! is_admin() ) {
+			return $plugins;
+		}
+
+		$post = self::get_listing_for_content();
+		if ( ! $post || self::is_trusted_listing( $post ) ) {
+			return $plugins;
+		}
+
+		return array_values( array_diff( $plugins, [ 'wpview' ] ) );
+	}
+
+	/**
+	 * Restricts job listing content shown through `the_content` outside the single listing
+	 * template, such as in search results, archives, query loops and the REST API.
+	 *
+	 * @since 2.4.9
+	 *
+	 * @param string $content Post content.
+	 * @return string
+	 */
+	public function filter_listing_content( $content ) {
+		$post = self::get_listing_for_content();
+
+		self::$listing_in_progress = $post;
+
+		if ( ! $post ) {
+			return $content;
+		}
+
+		return self::restrict_listing_content( $content, $post );
 	}
 
 	/**
 	 * Returns the expanded set of tags allowed in job listing content.
 	 *
 	 * @since 1.33.0
-	 * @return string
+	 * @return array
 	 */
 	private static function kses_allowed_html() {
+		$allowed_html = wp_kses_allowed_html( 'post' );
+
+		// Listing content doesn't need <track> elements.
+		unset( $allowed_html['track'] );
+
 		/**
 		 * Change the allowed tags in job listing content.
 		 *
@@ -627,7 +1458,7 @@ class WP_Job_Manager_Post_Types {
 		return apply_filters(
 			'job_manager_kses_allowed_html',
 			array_replace_recursive( // phpcs:ignore PHPCompatibility.FunctionUse.NewFunctions.array_replace_recursiveFound
-				wp_kses_allowed_html( 'post' ),
+				$allowed_html,
 				[
 					'iframe' => [
 						'src'             => true,
@@ -640,6 +1471,10 @@ class WP_Job_Manager_Post_Types {
 						'title'           => true,
 						'allow'           => true,
 						'allowfullscreen' => true,
+						'sandbox'         => true,
+						'security'        => true,
+						'loading'         => true,
+						'referrerpolicy'  => true,
 					],
 				]
 			)
@@ -691,9 +1526,30 @@ class WP_Job_Manager_Post_Types {
 			return $content;
 		}
 
+		/**
+		 * Filters whether the single listing template is kept apart from the other `the_content` filters.
+		 *
+		 * The template prints listing fields, forms and request data. Kept apart, none of that passes through
+		 * the filters WordPress and other plugins run on post content, such as shortcode expansion: the filters
+		 * see a placeholder, and the rendered template takes its place after the last of them. Shortcodes in the
+		 * description of a trusted listing are still expanded.
+		 *
+		 * Return false to pass the rendered template through the content filters, as before 2.4.12. Shortcodes
+		 * anywhere in the template's output are then expanded, including in text that visitors supply.
+		 *
+		 * @since 2.4.12
+		 *
+		 * @param bool    $isolate True to keep the template apart from the content filters.
+		 * @param WP_Post $post    Job listing.
+		 */
+		$isolate = (bool) apply_filters( 'job_manager_isolate_single_job_content', true, $post );
+
 		ob_start();
 
 		$this->job_content_filter( false );
+
+		$was_isolating   = self::$isolating;
+		self::$isolating = $isolate;
 
 		do_action( 'job_content_start' );
 
@@ -701,9 +1557,141 @@ class WP_Job_Manager_Post_Types {
 
 		do_action( 'job_content_end' );
 
+		$job_content = ob_get_clean();
+
+		self::$isolating = $was_isolating;
+
 		$this->job_content_filter( true );
 
-		return apply_filters( 'job_manager_single_job_content', ob_get_clean(), $post );
+		$job_content = apply_filters( 'job_manager_single_job_content', $job_content, $post );
+
+		if ( ! $isolate ) {
+			return $job_content;
+		}
+
+		// What the later content filters would have done to the template that is still wanted.
+		$job_content = $this->strip_untrusted_listing_media( (string) $job_content );
+		$job_content = wp_filter_content_tags( $job_content );
+
+		$token = 'wpjm-single-job-' . wp_generate_password( 24, false );
+
+		self::$held_content[ $token ] = $job_content;
+
+		return '<div class="' . $token . '"></div>';
+	}
+
+	/**
+	 * Rendered single listing templates waiting to take the place of their placeholders, by placeholder token.
+	 *
+	 * @var string[]
+	 */
+	private static $held_content = [];
+
+	/**
+	 * Whether the single listing template is being rendered apart from the content filters.
+	 *
+	 * @var bool
+	 */
+	private static $isolating = false;
+
+	/**
+	 * Whether the description is being prepared by wpjm_get_the_job_description(), which leaves its shortcodes for
+	 * wpjm_the_job_description() to expand.
+	 *
+	 * @var bool
+	 */
+	private static $holding_description_shortcodes = false;
+
+	/**
+	 * Puts the rendered single listing template in the place of its placeholder, after every other content filter.
+	 *
+	 * The placeholder is named with a random token made for the one render, so nothing written beforehand can name it.
+	 *
+	 * @since 2.4.12
+	 * @access private
+	 *
+	 * @param string $content Content being filtered.
+	 * @return string
+	 */
+	public function restore_single_job_content( $content ) {
+		if ( empty( self::$held_content ) || ! is_string( $content ) || false === strpos( $content, 'wpjm-single-job-' ) ) {
+			return $content;
+		}
+
+		foreach ( self::$held_content as $token => $job_content ) {
+			if ( false === strpos( $content, $token ) ) {
+				continue;
+			}
+
+			unset( self::$held_content[ $token ] );
+
+			// A filter may have rewritten the placeholder element, so it is found by its token.
+			$content = preg_replace_callback(
+				'/<div\b[^<>]*' . preg_quote( $token, '/' ) . '[^<>]*>\s*<\/div>/',
+				function () use ( $job_content ) {
+					return $job_content;
+				},
+				$content,
+				1
+			);
+		}
+
+		return $content;
+	}
+
+	/**
+	 * Expands the shortcodes in the description of a trusted listing while the single listing template is rendered
+	 * apart from the content filters. Only the description is searched for shortcodes: the rest of the template
+	 * never is. Anywhere else, the description is returned unchanged.
+	 *
+	 * @since 2.4.12
+	 *
+	 * @param string           $description Job description, ready to print.
+	 * @param int|WP_Post|null $post        Job listing the description belongs to. Defaults to the global post.
+	 * @return string
+	 */
+	public static function expand_description_shortcodes( $description, $post = null ) {
+		if ( ! self::$isolating || ! is_string( $description ) || false === strpos( $description, '[' ) ) {
+			return $description;
+		}
+
+		$post = self::get_listing_for_content( null === $post ? null : get_post( $post ) );
+		if ( ! $post || ! self::is_trusted_listing( $post ) ) {
+			return $description;
+		}
+
+		return do_shortcode( $description );
+	}
+
+	/**
+	 * Expands the shortcodes in a description that a template passes through `the_job_description` itself, as the
+	 * templates of older versions did. wpjm_the_job_description() expands them after it has filtered the HTML.
+	 *
+	 * @since 2.4.12
+	 * @access private
+	 *
+	 * @param string       $description Job description.
+	 * @param WP_Post|null $post        Job listing the description belongs to. Defaults to the global post.
+	 * @return string
+	 */
+	public function expand_filtered_description_shortcodes( $description, $post = null ) {
+		return self::$holding_description_shortcodes ? $description : self::expand_description_shortcodes( $description, $post );
+	}
+
+	/**
+	 * Sets whether shortcodes in a description passing through `the_job_description` are left for the caller to expand.
+	 *
+	 * @since 2.4.12
+	 * @access private
+	 *
+	 * @param bool $hold True to leave them.
+	 * @return bool The previous setting.
+	 */
+	public static function hold_description_shortcodes( $hold ) {
+		$previous                             = self::$holding_description_shortcodes;
+		self::$holding_description_shortcodes = (bool) $hold;
+
+		return $previous;
 	}
 
 	/**
@@ -888,7 +1876,7 @@ class WP_Job_Manager_Post_Types {
 		}
 
 		$post_types = (array) $query->get( 'post_type' );
-		if ( ! in_array( self::PT_LISTING, $post_types, true ) ) {
+		if ( ! in_array( self::PT_LISTING, $post_types, true ) && ! self::is_listing_taxonomy_query( $query ) ) {
 			return;
 		}
 
@@ -898,6 +1886,10 @@ class WP_Job_Manager_Post_Types {
 		}
 
 		$query->set( 'has_password', false );
+
+		// Match job_feed(): feeds serve published listings only. Without this, every
+		// post status registered 'public' — such as 'expired' — is included on feed queries.
+		$query->set( 'post_status', 'publish' );
 
 		// View-capability gate — see job_feed(): restrict a denied viewer to their own
 		// listings (none for anonymous) so the default RSS / Atom endpoints do not expose
@@ -911,6 +1903,89 @@ class WP_Job_Manager_Post_Types {
 				$query->set( 'post__in', [ 0 ] );
 			}
 		}
+	}
+
+	/**
+	 * Gates the plain front-end archive queries for job listings — ?post_type=job_listing,
+	 * the rewritten jobs archive, and term archives for listing taxonomies — so they honor
+	 * the browse capability and the View Job Capability the way the feed, REST and search
+	 * paths do. These queries render listing titles and excerpts through the theme with no
+	 * other WPJM gate on the way.
+	 *
+	 * The [jobs] shortcode and the single listing view are untouched: both run their own
+	 * queries (this gate acts on the main query only), and singular requests are gated
+	 * per-listing by the single view.
+	 *
+	 * @param WP_Query $query The query.
+	 */
+	public function gate_archive_query_for_listings( $query ) {
+		if ( is_admin() || ! $query->is_main_query() ) {
+			return;
+		}
+
+		// Feeds and search have their own gates with feed- and search-specific handling,
+		// and singular requests are gated per-listing by the single view.
+		if ( $query->is_feed() || $query->is_search() || $query->is_singular() ) {
+			return;
+		}
+
+		$post_types = (array) $query->get( 'post_type' );
+		if ( ! in_array( self::PT_LISTING, $post_types, true ) && ! self::is_listing_taxonomy_query( $query ) ) {
+			return;
+		}
+
+		if ( ! job_manager_user_can_browse_job_listings() ) {
+			$query->set( 'post__in', [ 0 ] );
+			return;
+		}
+
+		// View-capability gate — mirror the feed gate: restrict a denied viewer to their
+		// own listings, none for anonymous.
+		if ( self::viewer_denied_by_view_cap() ) {
+			$viewer_id = get_current_user_id();
+			if ( $viewer_id ) {
+				$query->set( 'author__in', [ $viewer_id ] );
+			} else {
+				// Anonymous: no listings. Post IDs are never 0 (safe sentinel); author 0 is not.
+				$query->set( 'post__in', [ 0 ] );
+			}
+		}
+	}
+
+	/**
+	 * Whether the query is a term query for a taxonomy attached to job listings, such as
+	 * job_listing_category or job_listing_type. Term feeds carry no post_type query var —
+	 * the listing constraint comes from the term join — so a post_type check alone misses
+	 * them and the feed gate would serve restricted listing bodies through
+	 * /job-category/x/feed/ style URLs.
+	 *
+	 * Where such a taxonomy is also attached to other post types, the whole term feed is
+	 * treated as a listing feed and restricted the same way: failing closed for the
+	 * non-listing content in the feed is preferred over leaking restricted listings.
+	 *
+	 * @param WP_Query $query The query.
+	 * @return bool
+	 */
+	private static function is_listing_taxonomy_query( WP_Query $query ) {
+		if ( ! $query->is_tax() && ! $query->is_category() && ! $query->is_tag() ) {
+			return false;
+		}
+
+		if ( empty( $query->tax_query->queries ) ) {
+			return false;
+		}
+
+		$listing_taxonomies = get_object_taxonomies( self::PT_LISTING );
+
+		foreach ( $query->tax_query->queries as $tax_query ) {
+			if ( is_array( $tax_query )
+				&& ! empty( $tax_query['taxonomy'] )
+				&& in_array( $tax_query['taxonomy'], $listing_taxonomies, true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -1793,6 +2868,34 @@ class WP_Job_Manager_Post_Types {
 	}
 
 	/**
+	 * Excludes job listings from the core sitemap when the View Job Capability restricts
+	 * who may view listings.
+	 *
+	 * The sitemap is generated for anonymous crawlers, which can never satisfy a configured
+	 * view capability, so an enumerated listing there discloses the existence — and, once
+	 * followed, the metadata — of listings the operator made non-public. Drop the whole post
+	 * type from the sitemap index in that case, the way {@see self::viewer_denied_by_view_cap()}
+	 * gates the search and REST-search surfaces. A browse-capability restriction is treated
+	 * the same way: a sitemap is a listing index, and the browse capability is exactly the
+	 * option that makes listing indexes non-public.
+	 *
+	 * @access private
+	 * @since 2.4.7
+	 *
+	 * @param array $post_types Post type objects keyed by name.
+	 *
+	 * @return array
+	 */
+	public function sitemaps_maybe_hide_restricted_post_type( $post_types ) {
+		if ( isset( $post_types[ self::PT_LISTING ] )
+			&& ( self::viewer_denied_by_view_cap() || ! job_manager_user_can_browse_job_listings() ) ) {
+			unset( $post_types[ self::PT_LISTING ] );
+		}
+
+		return $post_types;
+	}
+
+	/**
 	 * Add noindex for expired and filled job listings.
 	 */
 	public function noindex_expired_filled_job_listings() {
@@ -1809,11 +2912,7 @@ class WP_Job_Manager_Post_Types {
 			return;
 		}
 
-		if ( function_exists( 'wp_robots_no_robots' ) ) {
-			add_filter( 'wp_robots', 'wp_robots_no_robots' );
-		} else {
-			wp_no_robots();
-		}
+		add_filter( 'wp_robots', 'wp_robots_no_robots' );
 	}
 
 	/**
@@ -1831,7 +2930,11 @@ class WP_Job_Manager_Post_Types {
 		$structured_data = wpjm_get_job_listing_structured_data();
 		if ( ! empty( $structured_data ) ) {
 			echo '<!-- WP Job Manager Structured Data -->' . "\r\n";
-			echo '<script type="application/ld+json">' . wpjm_esc_json( wp_json_encode( $structured_data ), true ) . '</script>';
+			// Script-element content is raw text: HTML entities are never decoded there, so
+			// the payload must use JSON escapes (< etc.), not HTML entities. The HEX
+			// flags escape <, >, &, ' and " so the JSON cannot close the script element.
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The JSON_HEX_* flags escape the payload for the script element.
+			echo '<script type="application/ld+json">' . wp_json_encode( $structured_data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . '</script>';
 		}
 	}
 
@@ -1973,7 +3076,7 @@ class WP_Job_Manager_Post_Types {
 				'data_type'         => 'string',
 				'show_in_admin'     => true,
 				'show_in_rest'      => true,
-				'sanitize_callback' => [ __CLASS__, 'sanitize_meta_field_url' ],
+				'sanitize_callback' => [ __CLASS__, 'sanitize_meta_field_media_url' ],
 			],
 			'_filled'              => [
 				'label'         => __( 'Position Filled', 'wp-job-manager' ),

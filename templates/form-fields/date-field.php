@@ -8,7 +8,7 @@
  * @author      Automattic
  * @package     wp-job-manager
  * @category    Template
- * @version     1.31.1
+ * @version     2.4.9
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -30,7 +30,7 @@ if ( ! empty( $field['enable_time'] ) && preg_match( '/^(.*\S)[ T](\d{1,2}):(\d{
 	$field_time_value = sprintf( '%02d:%02d', (int) $field_value_parts[2], (int) $field_value_parts[3] );
 }
 ?>
-<input type="text" class="input-date job-manager-datepicker" name="<?php echo esc_attr( isset( $field['name'] ) ? $field['name'] : $key ); ?>"<?php if ( isset( $field['autocomplete'] ) && false === $field['autocomplete'] ) { echo ' autocomplete="off"'; } ?> id="<?php echo esc_attr( $key ); ?>" placeholder="<?php echo empty( $field['placeholder'] ) ? '' : esc_attr( $field['placeholder'] ); ?>" value="<?php echo esc_attr( $field_date_value ); ?>" <?php if ( ! empty( $field['required'] ) ) echo 'required'; ?> />
+<input type="text" class="input-date job-manager-datepicker" name="<?php echo esc_attr( isset( $field['name'] ) ? $field['name'] : $key ); ?>"<?php if ( isset( $field['autocomplete'] ) && false === $field['autocomplete'] ) { echo ' autocomplete="off"'; } ?> id="<?php echo esc_attr( $key ); ?>" placeholder="<?php echo empty( $field['placeholder'] ) ? '' : esc_attr( $field['placeholder'] ); ?>" value="<?php echo esc_attr( $field_date_value ); ?>" <?php if ( ! empty( $field['required'] ) ) echo 'required'; ?> <?php if ( ! empty( $field['restrict_past_dates'] ) ) echo 'data-restrict-past-dates="1"'; ?> />
 <?php if ( ! empty( $field['enable_time'] ) ) : ?>
 <input type="time" class="input-time" name="<?php echo esc_attr( ( isset( $field['name'] ) ? $field['name'] : $key ) . '-time' ); ?>" value="<?php echo esc_attr( $field_time_value ); ?>" />
 <?php endif; ?>
