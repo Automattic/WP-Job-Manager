@@ -30,6 +30,7 @@ if ( $max_num_pages <= 1 ) {
 	 	 *
 	 	 * @param array $args The pagination arguments.
 	 	 */
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WordPress escapes the links.
 		echo paginate_links( apply_filters( 'job_manager_pagination_args', [
 			'base'      => esc_url_raw( str_replace( 999999999, '%#%', get_pagenum_link( 999999999, false ) ) ),
 			'format'    => '',

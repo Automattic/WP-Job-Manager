@@ -10,6 +10,10 @@
  * @version     1.25.3
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
 /**
  * Gets and includes template files.
  *
@@ -252,7 +256,7 @@ function get_the_job_application_method( $post = null ) {
 			$apply = 'http://' . $apply;
 		}
 		$method->type = 'url';
-		$method->url  = $apply;
+		$method->url  = wpjm_esc_listing_url( $apply, $post );
 	}
 
 	return apply_filters( 'the_job_application_method', $method, $post );
@@ -521,7 +525,7 @@ function wpjm_get_job_listing_location_structured_data( $post ) {
 function wpjm_the_job_title( $post = null ) {
 	$job_title = wpjm_get_the_job_title( $post );
 	if ( $job_title ) {
-		echo wp_kses_post( $job_title );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( wpjm_esc_listing_text( $job_title, $post ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	}
 }
 
@@ -559,7 +563,11 @@ function wpjm_get_the_job_title( $post = null ) {
 function wpjm_the_job_description( $post = null ) {
 	$job_description = wpjm_get_the_job_description( $post );
 	if ( $job_description ) {
+		ob_start();
 		WP_Job_Manager_Post_Types::output_kses_post( $job_description );
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered above. Shortcodes are expanded afterwards, as they were when the content filters expanded them.
+		echo WP_Job_Manager_Post_Types::expand_description_shortcodes( ob_get_clean(), $post );
 	}
 }
 
@@ -576,7 +584,10 @@ function wpjm_get_the_job_description( $post = null ) {
 		return null;
 	}
 
-	$description = apply_filters( 'the_job_description', wp_kses_post( $post->post_content ) );
+	$description = \WP_Job_Manager_Post_Types::restrict_listing_content( wp_kses_post( $post->post_content ), $post );
+	$was_holding = \WP_Job_Manager_Post_Types::hold_description_shortcodes( true );
+	$description = apply_filters( 'the_job_description', $description, $post );
+	\WP_Job_Manager_Post_Types::hold_description_shortcodes( $was_holding );
 
 	/**
 	 * Filter for the job description.
@@ -832,6 +843,58 @@ function get_the_job_publish_date( $post = null ) {
 }
 
 /**
+ * Prepares a listing text field for display: unless the listing is trusted, bracket
+ * characters are encoded so the field is shown as the text that was entered.
+ *
+ * Text fields can be submitted from the frontend, and templates print them inside
+ * content that may be processed further; see WP_Job_Manager_Post_Types::is_trusted_listing().
+ *
+ * @since 2.4.10
+ *
+ * @param string           $text Field text, already escaped for the output context.
+ * @param int|WP_Post|null $post Job listing (default: the current post).
+ * @return string
+ */
+function wpjm_esc_listing_text( $text, $post = null ) {
+	$post = get_post( $post );
+
+	if ( '' === (string) $text || ! $post || \WP_Job_Manager_Post_Types::PT_LISTING !== $post->post_type ) {
+		return $text;
+	}
+
+	if ( WP_Job_Manager_Post_Types::is_trusted_listing( $post ) ) {
+		return $text;
+	}
+
+	// A field can hold markup, when it was imported or saved by an older version. Inside tags the brackets are percent-encoded.
+	return WP_Job_Manager_Post_Types::encode_brackets( WP_Job_Manager_Post_Types::encode_brackets_in_tags( $text ) );
+}
+
+/**
+ * Prepares a URL from a listing field for display: unless the listing is trusted, bracket
+ * characters in it are percent-encoded, however they were written.
+ *
+ * @since 2.4.12
+ *
+ * @param string           $url  URL, not yet escaped for output.
+ * @param int|WP_Post|null $post Job listing (default: the current post).
+ * @return string
+ */
+function wpjm_esc_listing_url( $url, $post = null ) {
+	$post = get_post( $post );
+
+	if ( ! is_string( $url ) || '' === $url || ! $post || \WP_Job_Manager_Post_Types::PT_LISTING !== $post->post_type ) {
+		return $url;
+	}
+
+	if ( WP_Job_Manager_Post_Types::is_trusted_listing( $post ) ) {
+		return $url;
+	}
+
+	return WP_Job_Manager_Post_Types::encode_brackets_in_url( $url );
+}
+
+/**
  * Displays the location for the job listing.
  *
  * @since 1.0.0
@@ -864,16 +927,15 @@ function the_job_location( $map_link = true, $post = null ) {
 	if ( $location ) {
 		if ( $map_link ) {
 			// If linking to google maps, we don't want anything but text here.
-			echo wp_kses_post(
-				apply_filters(
-					'the_job_location_map_link',
-					'<a class="google_map_link" href="' . esc_url( 'https://maps.google.com/maps?q=' . rawurlencode( wp_strip_all_tags( $location ) ) . '&zoom=14&size=512x512&maptype=roadmap&sensor=false' ) . '" target="_blank">' . esc_html( wp_strip_all_tags( $location ) ) . '</a>',
-					$location,
-					$post
-				)
+			$map_link_html = apply_filters(
+				'the_job_location_map_link',
+				'<a class="google_map_link" href="' . esc_url( 'https://maps.google.com/maps?q=' . rawurlencode( wp_strip_all_tags( $location ) ) . '&zoom=14&size=512x512&maptype=roadmap&sensor=false' ) . '" target="_blank">' . wpjm_esc_listing_text( esc_html( wp_strip_all_tags( $location ) ), $post ) . '</a>',
+				$location,
+				$post
 			);
+			echo WP_Job_Manager_Post_Types::kses_listing_html( $map_link_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 		} else {
-			echo wp_kses_post( $location );
+			echo WP_Job_Manager_Post_Types::kses_listing_html( wpjm_esc_listing_text( $location, $post ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 		}
 	} else {
 		echo wp_kses_post( apply_filters( 'the_job_location_anywhere_text', __( 'Anywhere', 'wp-job-manager' ) ) );
@@ -917,18 +979,22 @@ function the_company_logo( $size = 'thumbnail', $default = null, $post = null ) 
 	$logo = get_the_company_logo( $post, $size );
 
 	if ( has_post_thumbnail( $post ) ) {
-		echo '<img class="company_logo" src="' . esc_url( $logo ) . '" alt="' . esc_attr( get_the_company_name( $post ) ) . '" />';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
+		echo '<img class="company_logo" src="' . esc_url( $logo ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 
 		// Before 1.24.0, logo URLs were stored in post meta.
 	} elseif ( ! empty( $logo ) && ( strstr( $logo, 'http' ) || file_exists( $logo ) ) ) {
 		if ( 'full' !== $size ) {
 			$logo = job_manager_get_resized_image( $logo, $size );
 		}
-		echo '<img class="company_logo" src="' . esc_url( $logo ) . '" alt="' . esc_attr( get_the_company_name( $post ) ) . '" />';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
+		echo '<img class="company_logo" src="' . esc_url( $logo ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 	} elseif ( $default ) {
-		echo '<img class="company_logo" src="' . esc_url( $default ) . '" alt="' . esc_attr( get_the_company_name( $post ) ) . '" />';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
+		echo '<img class="company_logo" src="' . esc_url( $default ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 	} else {
-		echo '<img class="company_logo" src="' . esc_url( apply_filters( 'job_manager_default_company_logo', JOB_MANAGER_PLUGIN_URL . '/assets/images/company.png' ) ) . '" alt="' . esc_attr( get_the_company_name( $post ) ) . '" />';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
+		echo '<img class="company_logo" src="' . esc_url( apply_filters( 'job_manager_default_company_logo', JOB_MANAGER_PLUGIN_URL . '/assets/images/company.png' ) ) . '" alt="' . wpjm_esc_listing_text( esc_attr( get_the_company_name( $post ) ), $post ) . '" />';
 	}
 }
 
@@ -1038,19 +1104,27 @@ function the_company_video( $post = null ) {
 	if ( ! empty( $video ) ) {
 		// FV WordPress Flowplayer Support for advanced video formats.
 		if ( shortcode_exists( 'flowplayer' ) ) {
-			$video_embed = '[flowplayer src="' . esc_url( $video ) . '"]';
+			// The only markup the plugin builds from a shortcode, so the only markup whose shortcodes are expanded.
+			$video_embed = do_shortcode( '[flowplayer src="' . esc_url( $video ) . '"]' );
 		} elseif ( ! empty( $filetype['ext'] ) ) {
 			$video_embed = wp_video_shortcode( [ 'src' => $video ] );
 		} else {
-			$video_embed = wp_oembed_get( $video );
+			// Only a trusted listing's URL is fetched to look for an embed. Other listings get
+			// embeds from the providers WordPress already knows.
+			$listing     = get_post( $post );
+			$discover    = $listing && WP_Job_Manager_Post_Types::is_trusted_listing( $listing );
+			$video_embed = WP_Job_Manager_Post_Types::encode_brackets_in_embed( wp_oembed_get( $video, [ 'discover' => $discover ] ) );
 		}
 	}
 
 	$video_embed = apply_filters( 'the_company_video_embed', $video_embed, $post );
 
-	if ( $video_embed ) {
+	if ( $video_embed && is_string( $video_embed ) ) {
+		// The player is built by WordPress, not from author markup, so it is kept when the
+		// listing's own media is removed from the content. It is still built from the listing's
+		// saved URL: protect_listing_media_output() returns nothing if the markup isn't inert.
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		echo '<div class="company_video">' . $video_embed . '</div>';
+		echo WP_Job_Manager_Post_Types::protect_listing_media_output( '<div class="company_video">' . $video_embed . '</div>', $post );
 	}
 }
 
@@ -1058,6 +1132,7 @@ function the_company_video( $post = null ) {
  * Gets the company video URL.
  *
  * @since 1.14.0
+ * @since 2.4.11 Returns an empty string for a value that can't be used as a media URL.
  * @param int|WP_Post $post (default: null).
  * @return string|null
  */
@@ -1066,7 +1141,9 @@ function get_the_company_video( $post = null ) {
 	if ( ! $post || \WP_Job_Manager_Post_Types::PT_LISTING !== $post->post_type ) {
 		return null;
 	}
-	return apply_filters( 'the_company_video', $post->_company_video, $post );
+
+	// Checked after the filter, so every caller gets a URL that is safe to build a player from.
+	return WP_Job_Manager_Post_Types::sanitize_media_url( apply_filters( 'the_company_video', $post->_company_video, $post ) );
 }
 
 /**
@@ -1087,11 +1164,11 @@ function the_company_name( $before = '', $after = '', $echo = true, $post = null
 		return null;
 	}
 
-	$company_name = esc_attr( wp_strip_all_tags( $company_name ) );
+	$company_name = wpjm_esc_listing_text( esc_attr( wp_strip_all_tags( $company_name ) ), $post );
 	$company_name = $before . $company_name . $after;
 
 	if ( $echo ) {
-		echo wp_kses_post( $company_name );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( $company_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	} else {
 		return $company_name;
 	}
@@ -1133,7 +1210,7 @@ function get_the_company_website( $post = null ) {
 		$website = 'http://' . $website;
 	}
 
-	return apply_filters( 'the_company_website', $website, $post );
+	return wpjm_esc_listing_url( apply_filters( 'the_company_website', $website, $post ), $post );
 }
 
 /**
@@ -1153,11 +1230,11 @@ function the_company_tagline( $before = '', $after = '', $echo = true, $post = n
 		return;
 	}
 
-	$company_tagline = esc_attr( wp_strip_all_tags( $company_tagline ) );
+	$company_tagline = wpjm_esc_listing_text( esc_attr( wp_strip_all_tags( $company_tagline ) ), $post );
 	$company_tagline = $before . $company_tagline . $after;
 
 	if ( $echo ) {
-		echo wp_kses_post( $company_tagline );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( $company_tagline ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	} else {
 		return $company_tagline;
 	}
@@ -1197,10 +1274,12 @@ function the_company_twitter( $before = '', $after = '', $echo = true, $post = n
 		return null;
 	}
 
-	$company_twitter = $before . '<a href="' . esc_url( 'https://x.com/' . $company_twitter ) . '" class="company_twitter">' . esc_html( wp_strip_all_tags( $company_twitter ) ) . '</a>' . $after;
+	$twitter_url     = esc_url( wpjm_esc_listing_url( 'https://x.com/' . $company_twitter, $post ) );
+	$twitter_text    = wpjm_esc_listing_text( esc_html( wp_strip_all_tags( $company_twitter ) ), $post );
+	$company_twitter = $before . '<a href="' . $twitter_url . '" class="company_twitter">' . $twitter_text . '</a>' . $after;
 
 	if ( $echo ) {
-		echo wp_kses_post( $company_twitter );
+		echo WP_Job_Manager_Post_Types::kses_listing_html( $company_twitter ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by kses_listing_html().
 	} else {
 		return $company_twitter;
 	}
@@ -1398,9 +1477,11 @@ function the_job_salary( $before = '', $after = '', $echo = true, $post = null )
 	$job_salary = apply_filters( 'the_job_salary_message', $job_salary, $post, $before, $salary, $currency, $unit, $after );
 
 	if ( $echo ) {
-		echo esc_html( $job_salary );
+		echo wpjm_esc_listing_text( esc_html( $job_salary ), $post ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped, then prepared for display.
 	} else {
-		return $job_salary;
+		// The salary and currency are entered as text, and templates print the returned message
+		// inside content that is processed further.
+		return wpjm_esc_listing_text( $job_salary, $post );
 	}
 }
 

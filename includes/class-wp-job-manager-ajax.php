@@ -74,9 +74,10 @@ class WP_Job_Manager_Ajax {
 	 */
 	public static function get_endpoint( $request = '%%endpoint%%' ) {
 		if ( strstr( get_option( 'permalink_structure' ), '/index.php/' ) ) {
-			$endpoint = trailingslashit( home_url( '/index.php/jm-ajax/' . $request . '/', 'relative' ) );
+			$endpoint = home_url( '/index.php/jm-ajax/' . $request . '/', 'relative' );
 		} elseif ( get_option( 'permalink_structure' ) ) {
-			$endpoint = trailingslashit( home_url( '/jm-ajax/' . $request . '/', 'relative' ) );
+			// No trailingslashit() here, it breaks query args added by home_url filters like WPML's `?lang=fr`.
+			$endpoint = home_url( '/jm-ajax/' . $request . '/', 'relative' );
 		} else {
 			$endpoint = add_query_arg( 'jm-ajax', $request, home_url( '/', 'relative' ) );
 		}
@@ -346,7 +347,9 @@ class WP_Job_Manager_Ajax {
 			'files' => [],
 		];
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- See above: the form may be cached.
 		if ( ! empty( $_FILES ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- See above: the form may be cached.
 			foreach ( $_FILES as $file_key => $file ) {
 				$files_to_upload = job_manager_prepare_uploaded_files( $file );
 				foreach ( $files_to_upload as $file_to_upload ) {
@@ -440,7 +443,7 @@ class WP_Job_Manager_Ajax {
 
 		if ( empty( $users ) ) {
 			$search_args = [
-				'exclude'        => $exclude,
+				'exclude'        => $exclude, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A short list of users.
 				'search'         => '*' . esc_attr( $term ) . '*',
 				'search_columns' => [ 'user_login', 'user_email', 'user_nicename', 'display_name' ],
 				'number'         => $per_page,

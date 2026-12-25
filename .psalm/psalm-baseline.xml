@@ -20,6 +20,21 @@
       <code>string|bool</code>
     </InvalidReturnType>
   </file>
+  <file src="includes/3rd-party/all-in-one-seo-pack.php">
+    <ParadoxicalCondition>
+      <code><![CDATA[! defined( 'ABSPATH' )]]></code>
+    </ParadoxicalCondition>
+  </file>
+  <file src="includes/3rd-party/wp-all-import.php">
+    <ParadoxicalCondition>
+      <code><![CDATA[! defined( 'ABSPATH' )]]></code>
+    </ParadoxicalCondition>
+  </file>
+  <file src="includes/3rd-party/wpml.php">
+    <ParadoxicalCondition>
+      <code><![CDATA[! defined( 'ABSPATH' )]]></code>
+    </ParadoxicalCondition>
+  </file>
   <file src="includes/abstracts/abstract-wp-job-manager-email-template.php">
     <ParadoxicalCondition>
       <code><![CDATA[! defined( 'ABSPATH' )]]></code>
@@ -36,7 +51,6 @@
   </file>
   <file src="includes/abstracts/abstract-wp-job-manager-form.php">
     <InvalidArgument>
-      <code><![CDATA[sanitize_text_field( wp_unslash( $_COOKIE['wp-job-manager-submitting-job-id'] ) )]]></code>
       <code><![CDATA[sanitize_text_field( wp_unslash( $_COOKIE['wp-job-manager-submitting-job-id'] ) )]]></code>
     </InvalidArgument>
     <InvalidReturnStatement>
@@ -258,12 +272,6 @@
       <code><![CDATA[$term->term_id]]></code>
     </UndefinedPropertyFetch>
   </file>
-  <file src="includes/class-wp-job-manager-usage-tracking-data.php">
-    <InvalidArgument>
-      <code>\WP_Job_Manager_Post_Types::TAX_LISTING_CATEGORY</code>
-      <code>\WP_Job_Manager_Post_Types::TAX_LISTING_TYPE</code>
-    </InvalidArgument>
-  </file>
   <file src="includes/class-wp-job-manager-usage-tracking.php">
     <TypeDoesNotContainType>
       <code>false</code>
@@ -328,8 +336,6 @@
     <UndefinedConstant>
       <code>COOKIEPATH</code>
       <code>COOKIE_DOMAIN</code>
-      <code>WP_CONTENT_DIR</code>
-      <code>WP_CONTENT_URL</code>
     </UndefinedConstant>
     <UndefinedPropertyFetch>
       <code><![CDATA[$term->slug]]></code>
@@ -454,6 +460,8 @@
       <code><![CDATA[$return_datetime ? null : '']]></code>
     </NullableReturnStatement>
     <UndefinedConstant>
+      <code>COOKIEPATH</code>
+      <code>COOKIE_DOMAIN</code>
       <code>LOGGED_IN_COOKIE</code>
     </UndefinedConstant>
   </file>
