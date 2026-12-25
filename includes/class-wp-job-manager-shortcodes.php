@@ -38,7 +38,47 @@ class WP_Job_Manager_Shortcodes {
 		add_shortcode( 'job_summary', [ $this, 'output_job_summary' ] );
 		add_shortcode( 'job_apply', [ $this, 'output_job_apply' ] );
 
+		// Block themes expand shortcodes before do_blocks(), so the core/shortcode block's
+		// wpautop() would run on our already-rendered HTML and inject stray p/br tags.
+		add_filter( 'pre_render_block', [ $this, 'protect_jobs_shortcode_from_wpautop' ], 10, 2 );
+
 		Job_Dashboard_Shortcode::instance();
+	}
+
+	/**
+	 * Skip core/shortcode wpautop when the block already holds expanded [jobs] markup.
+	 *
+	 * In block templates, get_the_block_template_html() runs do_shortcode() before
+	 * do_blocks(). By the time the shortcode block renders, [jobs] is already HTML.
+	 * Returning that HTML here bypasses render_block_core_shortcode()'s wpautop() call.
+	 *
+	 * @param string|null $pre_render   Existing pre-render value.
+	 * @param array       $parsed_block Parsed block.
+	 * @return string|null
+	 */
+	public function protect_jobs_shortcode_from_wpautop( $pre_render, $parsed_block ) {
+		if ( null !== $pre_render ) {
+			return $pre_render;
+		}
+
+		if ( empty( $parsed_block['blockName'] ) || 'core/shortcode' !== $parsed_block['blockName'] ) {
+			return $pre_render;
+		}
+
+		$html = isset( $parsed_block['innerHTML'] ) ? $parsed_block['innerHTML'] : '';
+
+		// Marker is hard-coded on the [jobs] wrapper, outside the filterable data attributes.
+		// Anchor to the first '>' so listing titles or employer-supplied text that happens to
+		// contain the literal marker string cannot trigger the short-circuit on unrelated blocks.
+		$marker   = 'data-wp-job-manager-jobs-shortcode="1"';
+		$tag_end  = strpos( $html, '>' );
+		$has_open = false !== strpos( $html, '<div' );
+
+		if ( $has_open && false !== $tag_end && false !== strpos( $html, $marker ) && strpos( $html, $marker ) < $tag_end ) {
+			return $html;
+		}
+
+		return $pre_render;
 	}
 
 	/**
@@ -433,7 +473,8 @@ class WP_Job_Manager_Shortcodes {
 
 		$job_listings_output = apply_filters( 'job_manager_job_listings_output', ob_get_clean() );
 
-		return '<div class="job_listings" ' . $data_attributes_string . '>' . $job_listings_output . '</div>';
+		// Marker lets pre_render_block recognize expanded [jobs] markup without relying on filterable attributes.
+		return '<div class="job_listings" data-wp-job-manager-jobs-shortcode="1" ' . $data_attributes_string . '>' . $job_listings_output . '</div>';
 	}
 
 	/**
@@ -493,6 +534,9 @@ class WP_Job_Manager_Shortcodes {
 			$atts
 		);
 
+		// The ID must be a listing's ID: a query for ID 0 is a query for every listing.
+		$atts['id'] = absint( $atts['id'] );
+
 		if ( ! $atts['id'] ) {
 			return null;
 		}
@@ -514,7 +558,9 @@ class WP_Job_Manager_Shortcodes {
 				// content-single-job_listing.php so a password-protected (or capability-restricted)
 				// listing doesn't leak its title via the H1 before the template's access-denied notice.
 				if ( ( ! post_password_required() || is_super_admin() ) && job_manager_user_can_view_job_listing( get_the_ID() ) ) {
-					echo '<h1>' . wp_kses_post( wpjm_get_the_job_title() ) . '</h1>';
+					echo '<h1>';
+					wpjm_the_job_title();
+					echo '</h1>';
 				}
 				get_job_manager_template_part( 'content-single', \WP_Job_Manager_Post_Types::PT_LISTING );
 			}
@@ -542,6 +588,17 @@ class WP_Job_Manager_Shortcodes {
 			],
 			$atts
 		);
+
+		// An ID that isn't a listing's ID shows nothing. It must not fall through as "an ID was
+		// given": a query for ID 0 is a query for every listing.
+		if ( $atts['id'] && ! absint( $atts['id'] ) ) {
+			return '';
+		}
+
+		// A random summary lists listings; a summary by ID shows one listing, gated on view in the template.
+		if ( ! $atts['id'] && ! job_manager_user_can_browse_job_listings() ) {
+			return '';
+		}
 
 		ob_start();
 
@@ -597,20 +654,20 @@ class WP_Job_Manager_Shortcodes {
 			],
 			$atts
 		);
-		$id       = $new_atts['id'];
+		// The ID must be a listing's ID: a query for ID 0 is a query for every listing.
+		$id = absint( $new_atts['id'] );
+
+		if ( ! $id ) {
+			return '';
+		}
 
 		ob_start();
 
 		$args = [
 			'post_type'   => \WP_Job_Manager_Post_Types::PT_LISTING,
 			'post_status' => 'publish',
+			'p'           => $id,
 		];
-
-		if ( ! $id ) {
-			return '';
-		} else {
-			$args['p'] = absint( $id );
-		}
 
 		$jobs = new WP_Query( $args );
 
@@ -619,7 +676,7 @@ class WP_Job_Manager_Shortcodes {
 				$jobs->the_post();
 				// Don't expose application details for a password-protected listing (same guard as
 				// WP_Job_Manager_Post_Types::job_content()); the [job_apply] shortcode bypasses that filter.
-				if ( post_password_required() && ! is_super_admin() ) {
+				if ( ( post_password_required() && ! is_super_admin() ) || ! job_manager_user_can_view_job_listing( get_the_ID() ) ) {
 					continue;
 				}
 				$apply = get_the_job_application_method();

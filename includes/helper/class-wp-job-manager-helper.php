@@ -150,7 +150,7 @@ class WP_Job_Manager_Helper {
 			return call_user_func_array( $replacement, $arguments );
 		}
 
-		throw new \Exception( 'Call to undefined method ' . __CLASS__ . '::' . $name . '()' );
+		throw new \Exception( 'Call to undefined method ' . __CLASS__ . '::' . $name . '()' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- For developers, not printed in a page.
 	}
 
 	/**

@@ -90,16 +90,18 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		// Listing renewal support.
 		WP_Job_Manager_Helper_Renewals::instance( $this );
 
-		// Recaptcha support.
+		// Recaptcha support. Validated before the posted fields are read, since reading the
+		// fields writes any uploaded files; covers normal submissions and draft saves alike.
 		WP_Job_Manager\WP_Job_Manager_Recaptcha::instance()->maybe_enable_recaptcha(
 			'job_manager_enable_recaptcha_job_submission',
 			[ 'submit_job_form_end' ],
-			[ 'submit_job_form_validate_fields', 'submit_draft_job_form_validate_fields' ]
+			[ 'submit_job_form_validate_request' ]
 		);
 
 		if ( $this->use_agreement_checkbox() ) {
 			add_action( 'submit_job_form_end', [ $this, 'display_agreement_checkbox_field' ] );
-			add_filter( 'submit_job_form_validate_fields', [ $this, 'validate_agreement_checkbox' ] );
+			// Also before the fields are read; draft saves skip it, as they always have.
+			add_filter( 'submit_job_form_validate_request', [ $this, 'validate_agreement_checkbox' ], 10, 2 );
 		}
 
 		$this->steps = (array) apply_filters(
@@ -149,7 +151,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		// Allow resuming from cookie.
 		$this->resume_edit = false;
 		if (
-			! isset( $_GET['new'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Input is used safely.
+			! $this->is_new_submission_request()
 			&& (
 				'before' === get_option( 'job_manager_paid_listings_flow' )
 				|| ! $this->job_id
@@ -414,12 +416,13 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 
 		if ( get_option( 'job_manager_enable_scheduled_listings' ) ) {
 			$this->fields['job']['job_schedule_listing'] = [
-				'label'       => __( 'Scheduled Date', 'wp-job-manager' ),
-				'description' => __( 'Optionally set the date when this listing will be published.', 'wp-job-manager' ),
-				'type'        => 'date',
-				'required'    => false,
-				'placeholder' => '',
-				'priority'    => '6.5',
+				'label'               => __( 'Scheduled Date', 'wp-job-manager' ),
+				'description'         => __( 'Optionally set the date when this listing will be published.', 'wp-job-manager' ),
+				'type'                => 'date',
+				'required'            => false,
+				'placeholder'         => '',
+				'priority'            => '6.5',
+				'restrict_past_dates' => true,
 			];
 		}
 
@@ -463,7 +466,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	protected function validate_fields( $values ) {
 		$attachment_validation = $this->validate_attachment_ownership( $values );
 		if ( is_wp_error( $attachment_validation ) ) {
-			throw new Exception( $attachment_validation->get_error_message() );
+			throw new Exception( $attachment_validation->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 		}
 
 		foreach ( $this->fields as $group_key => $group_fields ) {
@@ -514,28 +517,29 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 								$baseurl = wp_upload_dir()['baseurl'];
 
 								if ( $reject_external_files && 0 !== strpos( $file_url, $baseurl ) ) {
-									throw new Exception( __( 'Invalid image path.', 'wp-job-manager' ) );
+									throw new Exception( __( 'Invalid image path.', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 								}
 							}
 
 							// Check mime types.
 							if ( ! empty( $field['allowed_mime_types'] ) ) {
-								$file_url  = current( explode( '?', $file_url ) );
+								// Neither the query string nor the fragment is part of the file name.
+								$file_url  = current( preg_split( '/[?#]/', (string) $file_url ) );
 								$file_info = wp_check_filetype( $file_url );
 
 								if ( ! is_numeric( $file_url ) && $file_info && ! in_array( $file_info['type'], $field['allowed_mime_types'], true ) ) {
 									// translators: Placeholder %1$s is field label; %2$s is the file mime type; %3$s is the allowed mime-types.
-									throw new Exception( sprintf( __( '"%1$s" (filetype %2$s) needs to be one of the following file types: %3$s', 'wp-job-manager' ), $field['label'], $file_info['ext'], implode( ', ', array_keys( $field['allowed_mime_types'] ) ) ) );
+									throw new Exception( sprintf( __( '"%1$s" (filetype %2$s) needs to be one of the following file types: %3$s', 'wp-job-manager' ), $field['label'], $file_info['ext'], implode( ', ', array_keys( $field['allowed_mime_types'] ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 								}
 							}
 
-							// Attachment IDs are validated for ownership in validate_attachment_ownership().
+							// File values are validated for ownership in validate_attachment_ownership().
 							if ( is_numeric( $file_url ) ) {
 								continue;
 							}
 							$file_url = esc_url( $file_url, [ 'http', 'https' ] );
 							if ( empty( $file_url ) ) {
-								throw new Exception( __( 'Invalid attachment provided.', 'wp-job-manager' ) );
+								throw new Exception( __( 'Invalid attachment provided.', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 							}
 						}
 					}
@@ -581,18 +585,18 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 				switch ( $allowed_application_method ) {
 					case 'email':
 						if ( ! $is_valid || ! is_email( $values['job']['application'] ) ) {
-							throw new Exception( __( 'Please enter a valid application email address', 'wp-job-manager' ) );
+							throw new Exception( __( 'Please enter a valid application email address', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 						}
 						break;
 					case 'url':
 						if ( ! $is_valid || ! filter_var( $values['job']['application'], FILTER_VALIDATE_URL ) ) {
-							throw new Exception( __( 'Please enter a valid application URL', 'wp-job-manager' ) );
+							throw new Exception( __( 'Please enter a valid application URL', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 						}
 						break;
 					default:
 						if ( ! is_email( $values['job']['application'] ) ) {
 							if ( ! $is_valid || ! filter_var( $values['job']['application'], FILTER_VALIDATE_URL ) ) {
-								throw new Exception( __( 'Please enter a valid application email address or URL', 'wp-job-manager' ) );
+								throw new Exception( __( 'Please enter a valid application email address or URL', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 							}
 						}
 						break;
@@ -730,6 +734,44 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	 */
 	public function submit_handler() {
 		try {
+			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Input is used safely. Nonce checked below when possible.
+			$is_saving_draft = $this->can_continue_later() && ! empty( $_POST['save_draft'] );
+
+			if ( empty( $_POST['submit_job'] ) && ! $is_saving_draft ) {
+				return;
+			}
+			// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+			// Check the request before reading the posted fields.
+			$this->check_submit_form_nonce_field();
+
+			if ( ! job_manager_user_can_post_job() && ! job_manager_user_can_edit_job( $this->job_id ) ) {
+				if ( is_user_logged_in() ) {
+					throw new Exception( __( 'You do not have permission to post a listing.', 'wp-job-manager' ) );
+				}
+
+				throw new Exception( __( 'You must be signed in to post a new listing.', 'wp-job-manager' ) );
+			}
+
+			/**
+			 * Validate the job submission request before the posted fields are read.
+			 *
+			 * Reading the posted fields writes any uploaded files, so checks that gate the
+			 * submission as a whole — the captcha, the agreement checkbox — belong on this
+			 * filter, not on `submit_job_form_validate_fields`, which runs after the files
+			 * are already on disk.
+			 *
+			 * @since 2.4.10
+			 *
+			 * @param bool|WP_Error $is_valid        Whether the request is valid.
+			 * @param bool          $is_saving_draft Whether the submission is a draft save.
+			 */
+			$request_validation = apply_filters( 'submit_job_form_validate_request', true, $is_saving_draft );
+
+			if ( is_wp_error( $request_validation ) ) {
+				throw new Exception( $request_validation->get_error_message() );
+			}
+
 			// Init fields.
 			$this->init_fields();
 
@@ -740,19 +782,12 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 			// validation failure cannot echo a foreign attachment's file URL back to them.
 			$this->scrub_unusable_attachment_field_values();
 
-			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Input is used safely. Nonce checked below when possible.
+			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Input is used safely. Nonce checked above when possible.
 			$input_create_account_username        = isset( $_POST['create_account_username'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_username'] ) ) : false;
 			$input_create_account_password        = isset( $_POST['create_account_password'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_password'] ) ) : false;
 			$input_create_account_password_verify = isset( $_POST['create_account_password_verify'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_password_verify'] ) ) : false;
 			$input_create_account_email           = isset( $_POST['create_account_email'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_email'] ) ) : false;
-			$is_saving_draft                      = $this->can_continue_later() && ! empty( $_POST['save_draft'] );
-
-			if ( empty( $_POST['submit_job'] ) && ! $is_saving_draft ) {
-				return;
-			}
 			// phpcs:enable WordPress.Security.NonceVerification.Missing
-
-			$this->check_submit_form_nonce_field();
 
 			// Validate fields.
 			if ( $is_saving_draft ) {
@@ -970,14 +1005,15 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	}
 
 	/**
-	 * Validates that every attachment referenced by ID in the posted file fields is owned by
-	 * (or editable by) the current user.
+	 * Validates that every file referenced in the posted file fields — by attachment ID or by
+	 * URL — is owned by (or usable by) the current user.
 	 *
 	 * Shared by the normal ({@see validate_fields()}) and the draft-save submission paths so a
 	 * draft save cannot bind another user's attachment (e.g. as a company logo / featured image)
 	 * — the draft path skips validate_fields() and would otherwise reach the sink unchecked.
 	 *
 	 * @since 2.4.6
+	 * @since 2.4.10 URL values are validated too, not only attachment IDs.
 	 *
 	 * @param array $values Submitted input values.
 	 * @return bool|WP_Error True when all referenced attachments are authorized, WP_Error otherwise.
@@ -1023,12 +1059,83 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 								)
 							);
 						}
+					} else {
+						$file_url = esc_url( (string) $file_url, [ 'http', 'https' ] );
+
+						// An empty escape result is rejected by validate_fields(), and create_attachment() drops it.
+						if ( '' !== $file_url && ! $this->is_usable_file_url( $file_url, $group_key, $key ) ) {
+							return new WP_Error(
+								'validation-error',
+								sprintf(
+									// translators: Placeholder %s is the label of the file field, e.g. "Company Logo".
+									__( 'The saved file for "%s" is no longer available to use. Please upload it again, or remove it, and resubmit.', 'wp-job-manager' ),
+									$field['label']
+								)
+							);
+						}
 					}
 				}
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether the current user may reference the given file URL in a file field: it has to be
+	 * already saved on the listing being edited, be a file the current visitor uploaded through
+	 * a WP Job Manager form, or resolve to a media library attachment they may use.
+	 *
+	 * Unlike numeric values, which always reference media library attachments, a file field URL
+	 * usually names a fresh upload that only becomes an attachment when the listing is saved —
+	 * so ownership has to be established from the upload itself, not from the media library.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @param string $file_url  File URL, escaped by `esc_url()`.
+	 * @param string $group_key Field group key.
+	 * @param string $key       Field key.
+	 * @return bool
+	 */
+	protected function is_usable_file_url( $file_url, $group_key, $key ) {
+		if ( $this->is_existing_listing_file_url( $file_url, $key ) ) {
+			return true;
+		}
+
+		if ( job_manager_is_submitter_uploaded_file( $file_url ) ) {
+			return true;
+		}
+
+		// A URL that resolves to a media library attachment may be used under the same rules
+		// as a numeric attachment reference.
+		$attachment_id = attachment_url_to_postid( $file_url );
+
+		return $attachment_id && $this->is_usable_attachment( $attachment_id, $group_key, $key );
+	}
+
+	/**
+	 * Determines whether a file URL is already the persisted value of a file field on the
+	 * listing currently being edited. Like {@see is_existing_listing_attachment()}, this
+	 * carries a value forward that is already bound to a listing the current user may edit,
+	 * not an arbitrary request-supplied URL: $this->job_id is set only for a listing the
+	 * current user may edit or is mid-submitting.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @param string $file_url File URL, escaped by `esc_url()`.
+	 * @param string $key      Field key.
+	 * @return bool
+	 */
+	protected function is_existing_listing_file_url( $file_url, $key ) {
+		if ( ! $this->job_id ) {
+			return false;
+		}
+
+		$existing = get_post_meta( $this->job_id, '_' . $key, true );
+		$existing = is_array( $existing ) ? $existing : [ $existing ];
+		$existing = array_map( 'esc_url', array_filter( $existing, 'is_string' ) );
+
+		return in_array( $file_url, $existing, true );
 	}
 
 	/**
@@ -1109,8 +1216,13 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 			return false;
 		}
 
-		// The user owns the attachment (the normal case: they uploaded it).
-		if ( get_current_user_id() === (int) $attachment->post_author ) {
+		// The user owns the attachment (the normal case: they uploaded it). User 0 never owns
+		// anything: guest uploads are stored with post_author 0 and a logged-out visitor's ID
+		// is also 0, which must not make every guest the owner of every guest upload. A guest's
+		// own files are covered by the per-visitor upload record and by the listing they are
+		// mid-submitting ({@see is_existing_listing_attachment()}).
+		$user_id = get_current_user_id();
+		if ( $user_id && $user_id === (int) $attachment->post_author ) {
 			return true;
 		}
 
@@ -1346,7 +1458,11 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 					} else {
 						set_post_thumbnail( $this->job_id, $attachment_id );
 					}
-					update_user_meta( get_current_user_id(), '_company_logo', $attachment_id );
+
+					// Guests have no saved company values; user 0 must not accumulate shared meta.
+					if ( is_user_logged_in() ) {
+						update_user_meta( get_current_user_id(), '_company_logo', $attachment_id );
+					}
 
 					// Save meta data.
 				} else {
