@@ -88,17 +88,44 @@ abstract class WP_Job_Manager_Form {
 	}
 
 	/**
+	 * Whether the request starts a new submission in place of the one in the resume cookies.
+	 *
+	 * Only a request carrying the current submitting key does, like the "Create A New Job" link.
+	 *
+	 * @since 2.4.9
+	 *
+	 * @return bool
+	 */
+	protected function is_new_submission_request() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The submitting key is the proof of intent.
+		if ( ! isset( $_GET['new'], $_GET['key'], $_COOKIE['wp-job-manager-submitting-job-key'], $_COOKIE['wp-job-manager-submitting-job-id'] ) ) {
+			return false;
+		}
+
+		$submitting_key = wp_unslash( $_COOKIE['wp-job-manager-submitting-job-key'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared, never stored or output.
+		$requested_key  = wp_unslash( $_GET['key'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared, never stored or output.
+		$job_id         = wp_unslash( $_COOKIE['wp-job-manager-submitting-job-id'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Cast to an integer below.
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		// Request values can be arrays, which can't be a key or an ID. An empty key can't be
+		// one either: a listing that never had a submitting key stores no meta, and the ''
+		// the meta lookup returns must not match an empty cookie.
+		if ( ! is_string( $submitting_key ) || '' === $submitting_key || ! is_string( $requested_key ) || ! is_string( $job_id ) ) {
+			return false;
+		}
+
+		$job_id = absint( $job_id );
+
+		return $job_id && get_post_meta( $job_id, '_submitting_key', true ) === $submitting_key && hash_equals( $submitting_key, $requested_key );
+	}
+
+	/**
 	 * Processes the form result and can also change view if step is complete.
 	 */
 	public function process() {
 
 		// reset cookie.
-		if (
-			isset( $_GET['new'] ) && // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Input is used safely.
-			isset( $_COOKIE['wp-job-manager-submitting-job-id'] ) &&
-			isset( $_COOKIE['wp-job-manager-submitting-job-key'] ) &&
-			get_post_meta( sanitize_text_field( wp_unslash( $_COOKIE['wp-job-manager-submitting-job-id'] ) ), '_submitting_key', true ) === $_COOKIE['wp-job-manager-submitting-job-key']
-		) {
+		if ( $this->is_new_submission_request() && isset( $_COOKIE['wp-job-manager-submitting-job-id'] ) ) {
 			delete_post_meta( sanitize_text_field( wp_unslash( $_COOKIE['wp-job-manager-submitting-job-id'] ) ), '_submitting_key' );
 
 			$cookie_options = [
@@ -331,7 +358,7 @@ abstract class WP_Job_Manager_Form {
 	 * Enqueue the scripts for the form.
 	 */
 	public function enqueue_scripts() {
-		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Form::enqueue_scripts' );
+		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Recaptcha::enqueue_scripts' );
 		WP_Job_Manager\WP_Job_Manager_Recaptcha::instance()->enqueue_scripts();
 	}
 
@@ -342,7 +369,7 @@ abstract class WP_Job_Manager_Form {
 	 * @deprecated
 	 */
 	public function display_recaptcha_field() {
-		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Form::display_recaptcha_field' );
+		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Recaptcha::display_recaptcha_field' );
 		WP_Job_Manager\WP_Job_Manager_Recaptcha::instance()->display_recaptcha_field();
 	}
 
@@ -356,7 +383,7 @@ abstract class WP_Job_Manager_Form {
 	 * @return bool|\WP_Error
 	 */
 	public function validate_recaptcha_field( $success ) {
-		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Form::validate_recaptcha_field' );
+		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Recaptcha::validate_recaptcha_field' );
 		return WP_Job_Manager\WP_Job_Manager_Recaptcha::instance()->validate_recaptcha_field( $success );
 	}
 
@@ -368,7 +395,7 @@ abstract class WP_Job_Manager_Form {
 	 * @return bool
 	 */
 	public function is_recaptcha_available() {
-		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Form::is_recaptcha_available' );
+		_deprecated_function( __METHOD__, '2.3.0', 'WP_Job_Manager\WP_Job_Manager_Recaptcha::is_recaptcha_available' );
 		return WP_Job_Manager\WP_Job_Manager_Recaptcha::instance()->is_recaptcha_available();
 	}
 
@@ -422,12 +449,18 @@ abstract class WP_Job_Manager_Form {
 	 * Validate a agreement checkbox field.
 	 *
 	 * @since 1.35.2
+	 * @since 2.4.10 Accepts `$is_saving_draft` and skips the check for draft saves.
 	 *
 	 * @param bool $success
+	 * @param bool $is_saving_draft Whether the submission is a draft save, which skips the checkbox.
 	 *
 	 * @return bool|WP_Error
 	 */
-	public function validate_agreement_checkbox( $success ) {
+	public function validate_agreement_checkbox( $success, $is_saving_draft = false ) {
+		if ( $is_saving_draft ) {
+			return $success;
+		}
+
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Check only.
 		if ( empty( $_POST['agreement-checkbox'] ) ) {
 			return new WP_Error( 'validation-error', esc_html__( 'Terms and Conditions is a required field', 'wp-job-manager' ) );
@@ -729,7 +762,27 @@ abstract class WP_Job_Manager_Form {
 			call_user_func( $field['before_sanitize'], $value );
 		}
 
-		return false !== $value ? trim( wp_kses_post( $value ) ) : '';
+		$value = false !== $value ? trim( wp_kses_post( $value ) ) : '';
+
+		if ( '' === $value || $this->can_submit_unrestricted_html() ) {
+			return $value;
+		}
+
+		return WP_Job_Manager_Post_Types::restrict_content_html( $value );
+	}
+
+	/**
+	 * Whether the current user's submitted HTML is stored as it was posted. Mirrors the trust
+	 * check used when listing content is displayed; here the submission may not have a post
+	 * yet, so the check is on the user submitting the form.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @return bool
+	 */
+	protected function can_submit_unrestricted_html() {
+		/** This filter is documented in includes/class-wp-job-manager-post-types.php */
+		return (bool) apply_filters( 'job_manager_job_description_allow_shortcodes', current_user_can( WP_Job_Manager_Post_Types::CAP_EDIT_LISTINGS ), null );
 	}
 
 	/**
@@ -823,6 +876,11 @@ abstract class WP_Job_Manager_Form {
 			$file_urls       = [];
 			$files_to_upload = job_manager_prepare_uploaded_files( $_FILES[ $field_key ] ); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- see https://github.com/WordPress-Coding-Standards/WordPress-Coding-Standards/issues/1720.
 
+			// A single-file field only keeps the first file, so don't write the others.
+			if ( empty( $field['multiple'] ) ) {
+				$files_to_upload = array_slice( $files_to_upload, 0, 1 );
+			}
+
 			foreach ( $files_to_upload as $file_to_upload ) {
 				$uploaded_file = job_manager_upload_file(
 					$file_to_upload,
@@ -833,7 +891,7 @@ abstract class WP_Job_Manager_Form {
 				);
 
 				if ( is_wp_error( $uploaded_file ) ) {
-					throw new Exception( $uploaded_file->get_error_message() );
+					throw new Exception( $uploaded_file->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 				} else {
 					$file_urls[] = $uploaded_file->url;
 				}
