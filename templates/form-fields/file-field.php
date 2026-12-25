@@ -8,7 +8,7 @@
  * @author      Automattic
  * @package     wp-job-manager
  * @category    Template
- * @version     $$next-version$$
+ * @version     2.4.6
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -64,5 +64,8 @@ if ( ! empty( $field['ajax'] ) && job_manager_user_can_upload_file_via_ajax() ) 
 	<?php if ( ! empty( $field['description'] ) ) : ?>
 		<?php echo wp_kses_post( $field['description'] ); ?><br>
 	<?php endif; ?>
-	<?php printf( esc_html__( 'Maximum file size: %s.', 'wp-job-manager' ), size_format( $max_size ) ); ?>
+	<?php
+	// translators: Placeholder %s is a file size, such as 2 MB.
+	printf( esc_html__( 'Maximum file size: %s.', 'wp-job-manager' ), esc_html( size_format( $max_size ) ) );
+	?>
 </small>

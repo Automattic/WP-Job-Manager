@@ -35,6 +35,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	ob_start();
 	wp_terms_checklist( 0, $args );
 	$checklist = ob_get_clean();
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WordPress's own markup.
 	echo str_replace( "disabled='disabled'", '', $checklist );
 ?>
 </ul>

@@ -7,6 +7,10 @@
  * @package wp-job-manager
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
 if ( ! function_exists( 'get_job_listings' ) ) :
 	/**
 	 * Queries job listings with certain criteria and returns them.
@@ -161,13 +165,43 @@ if ( ! function_exists( 'get_job_listings' ) ) :
 		}
 
 		if ( ! empty( $args['search_categories'] ) ) {
-			$field                     = is_numeric( $args['search_categories'][0] ) ? 'term_id' : 'slug';
-			$operator                  = 'all' === get_option( 'job_manager_category_filter_type', 'all' ) && count( $args['search_categories'] ) > 1 ? 'AND' : 'IN';
+			$field    = is_numeric( $args['search_categories'][0] ) ? 'term_id' : 'slug';
+			$operator = 'all' === get_option( 'job_manager_category_filter_type', 'all' ) && count( $args['search_categories'] ) > 1 ? 'AND' : 'IN';
+
+			/**
+			 * Filters whether category queries include child terms. Return `false` to
+			 * match only listings assigned to the exact terms selected, excluding their
+			 * children. Applies to category queries built by get_job_listings(),
+			 * regardless of the "Category Filter Type" setting; other queries such as
+			 * the job feed are unaffected. The default keeps the existing behavior.
+			 *
+			 * Check `$operator` before forcing `true`. Under `AND`, WordPress expands
+			 * each selected term to its descendants and then requires a listing to
+			 * match all of them, so children narrow the result set rather than widening
+			 * it; if one selected term is an ancestor of another, the clause is
+			 * discarded entirely and the query returns nothing.
+			 *
+			 * @since 2.4.6
+			 *
+			 * @param bool   $include_children  Whether to include child terms of the selected categories.
+			 * @param string $operator          The tax query operator in use (`IN` or `AND`).
+			 * @param array  $search_categories The category terms being queried (term IDs or slugs).
+			 * @param array  $args              The full arguments passed to get_job_listings().
+			 * @return bool
+			 */
+			$include_children = (bool) apply_filters(
+				'job_manager_get_listings_include_category_children',
+				'AND' !== $operator,
+				$operator,
+				$args['search_categories'],
+				$args
+			);
+
 			$query_args['tax_query'][] = [
 				'taxonomy'         => \WP_Job_Manager_Post_Types::TAX_LISTING_CATEGORY,
 				'field'            => $field,
 				'terms'            => array_values( $args['search_categories'] ),
-				'include_children' => 'AND' !== $operator,
+				'include_children' => $include_children,
 				'operator'         => $operator,
 			];
 		}
@@ -1319,7 +1353,7 @@ function wpjm_get_categories_by_slug( $search_category_slugs, $default_args, $ex
 	$args = [
 		'hide_empty' => false,
 		'slug'       => $search_category_slugs,
-		'exclude'    => $exclude_category_ids,
+		'exclude'    => $exclude_category_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Terms, not posts.
 	];
 
 	$args = wp_parse_args( $args, $default_args );
@@ -1345,7 +1379,7 @@ function job_manager_dropdown_categories( $args = '' ) {
 		'hide_empty'      => 1,
 		'parent'          => '',
 		'child_of'        => 0,
-		'exclude'         => '',
+		'exclude'         => '', // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Terms, not posts.
 		'echo'            => 1,
 		'selected'        => 0,
 		'hierarchical'    => 0,
@@ -1387,7 +1421,7 @@ function job_manager_dropdown_categories( $args = '' ) {
 			'hide_empty'   => $r['hide_empty'],
 			'parent'       => $r['parent'],
 			'child_of'     => $r['child_of'],
-			'exclude'      => $r['exclude'],
+			'exclude'      => $r['exclude'], // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Terms, not posts.
 			'hierarchical' => $r['hierarchical'],
 		];
 
@@ -1635,6 +1669,8 @@ function job_manager_upload_file( $file, $args = [] ) {
 			$uploaded_file->type      = $upload['type'];
 			$uploaded_file->size      = $file['size'];
 			$uploaded_file->extension = substr( strrchr( $uploaded_file->name, '.' ), 1 );
+
+			job_manager_record_submitted_upload( $uploaded_file->url );
 		}
 	}
 
@@ -1642,6 +1678,157 @@ function job_manager_upload_file( $file, $args = [] ) {
 	$job_manager_uploading_file = '';
 
 	return $uploaded_file;
+}
+
+/**
+ * Keeps the list of file URLs uploaded through `job_manager_upload_file()` during the
+ * current request.
+ *
+ * @since 2.4.10
+ * @access private
+ *
+ * @param string|null $add_url Optional. File URL to add to the list.
+ * @return string[] The URLs of the files uploaded so far during this request.
+ */
+function job_manager_request_uploaded_urls( $add_url = null ) {
+	static $urls = [];
+
+	if ( null !== $add_url ) {
+		$urls[] = (string) $add_url;
+	}
+
+	return $urls;
+}
+
+/**
+ * Gets the key that ties form uploads by a visitor without an account to the browser
+ * that made them, optionally creating its cookie.
+ *
+ * @since 2.4.10
+ * @access private
+ *
+ * @param bool $create Whether to create the key when the visitor does not have one yet.
+ * @return string The key, or an empty string when there is none and one could not be created.
+ */
+function job_manager_uploads_tracking_key( $create = false ) {
+	$cookie_name = 'wp-job-manager-uploaded-files-key';
+
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used when it matches the expected key format exactly.
+	$key = isset( $_COOKIE[ $cookie_name ] ) ? wp_unslash( $_COOKIE[ $cookie_name ] ) : '';
+
+	if ( is_string( $key ) && 1 === preg_match( '/^[a-zA-Z0-9]{32}$/', $key ) ) {
+		return $key;
+	}
+
+	if ( ! $create || headers_sent() ) {
+		return '';
+	}
+
+	$key = wp_generate_password( 32, false );
+
+	setcookie(
+		$cookie_name,
+		$key,
+		[
+			'expires'  => time() + DAY_IN_SECONDS,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => is_ssl(),
+			'httponly' => true,
+			'samesite' => 'Lax',
+		]
+	);
+
+	$_COOKIE[ $cookie_name ] = $key;
+
+	return $key;
+}
+
+/**
+ * Remembers a file uploaded through `job_manager_upload_file()` for the visitor who
+ * uploaded it.
+ *
+ * The submission forms post an uploaded file's URL back on a later request — after an
+ * AJAX upload, or when another field failed validation — possibly before a listing
+ * exists to save it on. This record is what lets a form accept those URLs while
+ * rejecting files the visitor did not upload. Records are kept against the visitor's
+ * account, or against their browser for visitors without one, and expire after a day;
+ * a visitor whose record has lapsed re-uploads the file.
+ *
+ * @since 2.4.10
+ * @access private
+ *
+ * @param string $url URL of the uploaded file.
+ */
+function job_manager_record_submitted_upload( $url ) {
+	// Escaped like the posted file URLs the record is compared against.
+	$url = esc_url( $url, [ 'http', 'https' ] );
+
+	if ( '' === $url ) {
+		return;
+	}
+
+	job_manager_request_uploaded_urls( $url );
+
+	if ( is_user_logged_in() ) {
+		$transient = 'jm_uploads_user_' . get_current_user_id();
+	} else {
+		$key = job_manager_uploads_tracking_key( true );
+
+		if ( '' === $key ) {
+			return;
+		}
+
+		$transient = 'jm_uploads_' . md5( $key );
+	}
+
+	$urls   = get_transient( $transient );
+	$urls   = is_array( $urls ) ? array_filter( $urls, 'is_string' ) : [];
+	$urls[] = $url;
+
+	set_transient( $transient, array_slice( array_values( array_unique( $urls ) ), -50 ), DAY_IN_SECONDS );
+}
+
+/**
+ * Whether the current visitor uploaded the given file through a WP Job Manager form.
+ *
+ * True for files uploaded during this request, and for files uploaded on earlier
+ * requests — recorded against the visitor's account, or against their browser for
+ * visitors without one. The browser record is checked for signed-in users too: a
+ * guest's uploads must stay usable when they register or log in partway through a
+ * submission.
+ *
+ * @since 2.4.10
+ *
+ * @param string $file_url File URL, escaped by `esc_url()`.
+ * @return bool
+ */
+function job_manager_is_submitter_uploaded_file( $file_url ) {
+	if ( ! is_string( $file_url ) || '' === $file_url ) {
+		return false;
+	}
+
+	if ( in_array( $file_url, job_manager_request_uploaded_urls(), true ) ) {
+		return true;
+	}
+
+	if ( is_user_logged_in() ) {
+		$urls = get_transient( 'jm_uploads_user_' . get_current_user_id() );
+
+		if ( is_array( $urls ) && in_array( $file_url, $urls, true ) ) {
+			return true;
+		}
+	}
+
+	$key = job_manager_uploads_tracking_key();
+
+	if ( '' === $key ) {
+		return false;
+	}
+
+	$urls = get_transient( 'jm_uploads_' . md5( $key ) );
+
+	return is_array( $urls ) && in_array( $file_url, $urls, true );
 }
 
 /**
@@ -1697,7 +1884,7 @@ function job_manager_get_allowed_mime_types( $field = '' ) {
  * list of mime types, or a map keyed by mime type; those are emitted as mime type tokens, which `accept` also
  * accepts.
  *
- * @since $$next-version$$
+ * @since 2.4.6
  *
  * @param array $allowed_mime_types Array of allowed file extensions and mime types.
  * @return string Comma-separated list of `accept` tokens, empty when nothing is allowed.
@@ -1762,6 +1949,54 @@ function calculate_job_expiry( $job_id, $return_datetime = false, $from_timestam
 }
 
 /**
+ * Removes shortcodes from content, keeping the inner content of enclosing shortcodes.
+ *
+ * Unlike WordPress's `strip_shortcodes()`, which removes an enclosing shortcode together with
+ * everything between its opening and closing tags, this drops only the tags themselves:
+ * `[wrap]text[/wrap]` becomes `text`, recursively for shortcodes nested inside. Self-closing
+ * shortcodes, which have no inner content, are removed entirely, and escaped `[[shortcode]]`
+ * text keeps its literal form. As with `strip_shortcodes()`, only registered shortcodes match.
+ *
+ * @since 2.4.10
+ *
+ * @param string $content Content to remove shortcodes from.
+ * @return string Content with shortcode tags removed and their inner content kept.
+ */
+function job_manager_unwrap_shortcodes( $content ) {
+	global $shortcode_tags;
+
+	if ( ! is_string( $content ) || false === strpos( $content, '[' ) || empty( $shortcode_tags ) || ! is_array( $shortcode_tags ) ) {
+		return $content;
+	}
+
+	// Match only the registered shortcodes present in the content, as strip_shortcodes() does.
+	preg_match_all( '@\[([^<>&/\[\]\x00-\x20=]++)@', $content, $matches );
+	$tagnames = array_intersect( array_keys( $shortcode_tags ), $matches[1] );
+
+	if ( empty( $tagnames ) ) {
+		return $content;
+	}
+
+	$content = do_shortcodes_in_html_tags( $content, true, $tagnames );
+	$pattern = get_shortcode_regex( $tagnames );
+
+	$content = preg_replace_callback(
+		"/$pattern/",
+		function ( $m ) {
+			// An escaped [[shortcode]] keeps its literal text, as in strip_shortcode_tag().
+			if ( '[' === $m[1] && ']' === $m[6] ) {
+				return (string) substr( $m[0], 1, -1 );
+			}
+
+			return $m[1] . job_manager_unwrap_shortcodes( isset( $m[5] ) ? $m[5] : '' ) . $m[6];
+		},
+		$content
+	);
+
+	return unescape_invalid_shortcodes( $content );
+}
+
+/**
  * Duplicates a listing.
  *
  * @since 1.25.0
@@ -1821,7 +2056,7 @@ function job_manager_duplicate_listing( $post_id ) {
 	if ( ! empty( $post_meta ) ) {
 		$post_meta = wp_list_pluck( $post_meta, 'meta_value', 'meta_key' );
 
-		$default_duplicate_ignore_keys = [ '_filled', '_featured', '_job_expires', '_job_duration', '_package_id', '_user_package_id', '_edit_lock', '_submitting_key', '_tracked_submitted', '_tracked_approved' ];
+		$default_duplicate_ignore_keys = [ '_filled', '_featured', '_promoted', '_job_expires', '_job_duration', '_package_id', '_user_package_id', '_edit_lock', '_submitting_key', '_tracked_submitted', '_tracked_approved', '_job_edited', '_job_schedule_listing' ];
 		$duplicate_ignore_keys         = apply_filters( 'job_manager_duplicate_listing_ignore_keys', $default_duplicate_ignore_keys, true );
 
 		foreach ( $post_meta as $meta_key => $meta_value ) {
@@ -1842,19 +2077,29 @@ function job_manager_duplicate_listing( $post_id ) {
 	update_post_meta( $new_post_id, '_filled', 0 );
 	update_post_meta( $new_post_id, '_featured', 0 );
 
+	// The promoted feed lists any listing that has this key, whatever its value, so remove it.
+	delete_post_meta( $new_post_id, '_promoted' );
+
 	return $new_post_id;
 }
 
 /**
  * Escape JSON for use on HTML or attribute text nodes.
  *
+ * Do not use for `<script>` element content: script content is raw text, so HTML
+ * entities are never decoded there and end up baked into the payload. Use
+ * `wp_json_encode()` with the `JSON_HEX_*` flags instead.
+ *
  * @since 1.32.2
+ * @deprecated 2.4.7
  *
  * @param string $json JSON to escape.
  * @param bool   $html True if escaping for HTML text node, false for attributes. Determines how quotes are handled.
  * @return string Escaped JSON.
  */
 function wpjm_esc_json( $json, $html = false ) {
+	_deprecated_function( __FUNCTION__, '2.4.7', 'wp_json_encode' );
+
 	return _wp_specialchars(
 		$json,
 		$html ? ENT_NOQUOTES : ENT_QUOTES, // Escape quotes in attribute nodes only.
@@ -1876,8 +2121,11 @@ function job_manager_count_user_job_listings( $user_id = 0 ) {
 		$user_id = get_current_user_id();
 	}
 
+	// `future` counts: a scheduled listing is a committed submission (WP publishes it
+	// via cron with no further check), so excluding it would let a user bypass the
+	// submission limit entirely by giving each listing a scheduled date.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-	return $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(ID) FROM {$wpdb->posts} WHERE post_author = %d AND post_type = 'job_listing' AND post_status IN ( 'publish', 'pending', 'expired', 'hidden' );", $user_id ) );
+	return $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(ID) FROM {$wpdb->posts} WHERE post_author = %d AND post_type = 'job_listing' AND post_status IN ( 'publish', 'pending', 'expired', 'hidden', 'future' );", $user_id ) );
 }
 
 /**
@@ -1999,4 +2247,19 @@ function job_manager_user_can_submit_job_listing() {
 	 * @param boolean $can_submit
 	 */
 	return apply_filters( 'job_manager_user_can_submit_job_listing', $can_submit );
+}
+
+/**
+ * Whether the submission-limit check can ever refuse a listing.
+ *
+ * Must answer: can job_manager_user_can_submit_job_listing() ever return false?
+ * Callers use this to skip work (e.g. the submit form's publish lock) that only
+ * exists to protect that check — keep it in sync with the check's inputs.
+ *
+ * @since 2.4.7
+ *
+ * @return bool
+ */
+function job_manager_user_submission_limit_active() {
+	return '' !== get_option( 'job_manager_submission_limit', '' ) || has_filter( 'job_manager_user_can_submit_job_listing' );
 }
