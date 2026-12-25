@@ -461,13 +461,11 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	 *
 	 * @since $$next-version$$
 	 *
-	 * @param string $value
+	 * @param string $value The application field value.
 	 * @return bool
 	 */
 	protected function is_valid_email_list( $value ) {
-		$emails = $this->parse_email_list( (string) $value );
-
-		return null !== $emails && ! empty( $emails );
+		return is_email( $value ) || null !== $this->parse_email_list( (string) $value );
 	}
 
 	/**
