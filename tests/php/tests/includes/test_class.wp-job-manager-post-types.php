@@ -58,6 +58,51 @@ class WP_Test_WP_Job_Manager_Post_Types extends WPJM_BaseTest {
 	}
 
 	/**
+	 * @since $$next-version$$
+	 * @covers WP_Job_Manager_Post_Types::register_post_types
+	 */
+	public function test_job_listing_block_editor_locked_to_classic_block_by_default() {
+		$post_type_object = get_post_type_object( \WP_Job_Manager_Post_Types::PT_LISTING );
+
+		$this->assertSame( [ [ 'core/freeform' ] ], $post_type_object->template, 'Job listings should use the Classic block by default.' );
+		$this->assertSame( 'all', $post_type_object->template_lock, 'Job listings should be locked by default.' );
+	}
+
+	/**
+	 * @since $$next-version$$
+	 * @covers WP_Job_Manager_Post_Types::register_post_types
+	 */
+	public function test_job_listing_block_editor_can_be_unlocked() {
+		add_filter( 'job_manager_job_listing_template_lock', '__return_false' );
+		$this->reregister_post_type();
+
+		$post_type_object = get_post_type_object( \WP_Job_Manager_Post_Types::PT_LISTING );
+
+		remove_filter( 'job_manager_job_listing_template_lock', '__return_false' );
+		$this->reregister_post_type();
+
+		$this->assertSame( [], $post_type_object->template, 'Job listings should have no forced block template when the filter returns false.' );
+		$this->assertFalse( $post_type_object->template_lock, 'Job listings should not be locked when the filter returns false.' );
+	}
+
+	/**
+	 * @since $$next-version$$
+	 * @covers WP_Job_Manager_Post_Types::__construct
+	 */
+	public function test_job_description_renders_block_markup() {
+		$job_id = $this->factory->job_listing->create(
+			[
+				'post_content' => "<!-- wp:paragraph -->\n<p>Block content.</p>\n<!-- /wp:paragraph -->",
+			]
+		);
+
+		$description = wpjm_get_the_job_description( $job_id );
+
+		$this->assertStringContainsString( 'Block content.', $description );
+		$this->assertStringNotContainsString( '<!-- wp:paragraph -->', $description, 'Block comment delimiters should be rendered away by do_blocks().' );
+	}
+
+	/**
 	 * Tests the WP_Job_Manager_Post_Types::instance() always returns the same `WP_Job_Manager_API` instance.
 	 *
 	 * @since 1.28.0

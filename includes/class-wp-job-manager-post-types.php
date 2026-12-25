@@ -210,6 +210,7 @@ class WP_Job_Manager_Post_Types {
 		add_filter( 'wp_embed_handler_video', [ $this, 'limit_listing_media_embeds' ], 10, 3 );
 		add_filter( 'wp_embed_handler_audio', [ $this, 'limit_listing_media_embeds' ], 10, 3 );
 
+		add_filter( 'the_job_description', 'do_blocks', 9 );
 		add_filter( 'the_job_description', 'wptexturize' );
 		add_filter( 'the_job_description', 'convert_smilies' );
 		add_filter( 'the_job_description', 'convert_chars' );
@@ -476,6 +477,17 @@ class WP_Job_Manager_Post_Types {
 			'pages'      => false,
 		];
 
+		/**
+		 * Whether the job listing editor should be locked to a single Classic block.
+		 *
+		 * Defaults to true, because the frontend submit and edit forms use the classic editor,
+		 * which can lose block content. Return false to allow full use of the block editor.
+		 *
+		 * @since $$next-version$$
+		 * @param bool $lock_to_classic_block Whether to lock the editor to a single Classic block.
+		 */
+		$lock_to_classic_block = apply_filters( 'job_manager_job_listing_template_lock', true );
+
 		register_post_type(
 			self::PT_LISTING,
 			apply_filters(
@@ -530,8 +542,8 @@ class WP_Job_Manager_Post_Types {
 					'show_in_rest'          => true,
 					'rest_base'             => 'job-listings',
 					'rest_controller_class' => 'WP_REST_Posts_Controller',
-					'template'              => [ [ 'core/freeform' ] ],
-					'template_lock'         => 'all',
+					'template'              => $lock_to_classic_block ? [ [ 'core/freeform' ] ] : [],
+					'template_lock'         => $lock_to_classic_block ? 'all' : false,
 					'menu_position'         => 30,
 				]
 			)
