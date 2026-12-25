@@ -18,6 +18,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 
 	/**
+	 * Meta key storing the content hash of an attachment created from a frontend
+	 * upload, used to reuse the uploader's existing identical attachment instead
+	 * of creating a duplicate on every submission.
+	 *
+	 * @since 2.4.6
+	 *
+	 * @var string
+	 */
+	const ATTACHMENT_HASH_META_KEY = '_wpjm_attachment_hash';
+
+	/**
 	 * Form name.
 	 *
 	 * @var string
@@ -79,16 +90,18 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		// Listing renewal support.
 		WP_Job_Manager_Helper_Renewals::instance( $this );
 
-		// Recaptcha support.
+		// Recaptcha support. Validated before the posted fields are read, since reading the
+		// fields writes any uploaded files; covers normal submissions and draft saves alike.
 		WP_Job_Manager\WP_Job_Manager_Recaptcha::instance()->maybe_enable_recaptcha(
 			'job_manager_enable_recaptcha_job_submission',
 			[ 'submit_job_form_end' ],
-			[ 'submit_job_form_validate_fields', 'submit_draft_job_form_validate_fields' ]
+			[ 'submit_job_form_validate_request' ]
 		);
 
 		if ( $this->use_agreement_checkbox() ) {
 			add_action( 'submit_job_form_end', [ $this, 'display_agreement_checkbox_field' ] );
-			add_filter( 'submit_job_form_validate_fields', [ $this, 'validate_agreement_checkbox' ] );
+			// Also before the fields are read; draft saves skip it, as they always have.
+			add_filter( 'submit_job_form_validate_request', [ $this, 'validate_agreement_checkbox' ], 10, 2 );
 		}
 
 		$this->steps = (array) apply_filters(
@@ -138,27 +151,20 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		// Allow resuming from cookie.
 		$this->resume_edit = false;
 		if (
-			! isset( $_GET['new'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Input is used safely.
+			! $this->is_new_submission_request()
 			&& (
 				'before' === get_option( 'job_manager_paid_listings_flow' )
 				|| ! $this->job_id
 			)
-			&& ! empty( $_COOKIE['wp-job-manager-submitting-job-id'] )
-			&& ! empty( $_COOKIE['wp-job-manager-submitting-job-key'] )
+			&& ! empty( $_COOKIE[ WP_Job_Manager::SUBMITTING_JOB_ID_COOKIE ] )
+			&& ! empty( $_COOKIE[ WP_Job_Manager::SUBMITTING_JOB_KEY_COOKIE ] )
 			&& empty( $this->job_id )
 		) {
-			$job_id     = absint( $_COOKIE['wp-job-manager-submitting-job-id'] );
-			$job_status = get_post_status( $job_id );
+			$job = WP_Job_Manager::get_resumable_job_from_cookies();
 
-			if (
-				(
-					'preview' === $job_status
-					|| 'pending_payment' === $job_status
-				)
-				&& get_post_meta( $job_id, '_submitting_key', true ) === $_COOKIE['wp-job-manager-submitting-job-key']
-			) {
-				$this->job_id      = $job_id;
-				$this->resume_edit = get_post_meta( $job_id, '_submitting_key', true );
+			if ( $job && $this->visitor_can_resume_job( $job ) ) {
+				$this->job_id      = $job->ID;
+				$this->resume_edit = get_post_meta( $job->ID, '_submitting_key', true );
 			}
 		}
 
@@ -175,6 +181,22 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 				$this->step   = 0;
 			}
 		}
+	}
+
+	/**
+	 * Checks whether the current visitor can resume a job listing. A guest-authored
+	 * draft has no owner, so holding the submitting key is the only credential.
+	 *
+	 * @param WP_Post $job Job listing post, already validated by
+	 *                     WP_Job_Manager::get_resumable_job_from_cookies().
+	 * @return bool
+	 */
+	private function visitor_can_resume_job( $job ) {
+		if ( ! $job instanceof WP_Post ) {
+			return false;
+		}
+
+		return 0 === (int) $job->post_author || job_manager_user_can_edit_job( $job->ID );
 	}
 
 	/**
@@ -394,12 +416,13 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 
 		if ( get_option( 'job_manager_enable_scheduled_listings' ) ) {
 			$this->fields['job']['job_schedule_listing'] = [
-				'label'       => __( 'Scheduled Date', 'wp-job-manager' ),
-				'description' => __( 'Optionally set the date when this listing will be published.', 'wp-job-manager' ),
-				'type'        => 'date',
-				'required'    => false,
-				'placeholder' => '',
-				'priority'    => '6.5',
+				'label'               => __( 'Scheduled Date', 'wp-job-manager' ),
+				'description'         => __( 'Optionally set the date when this listing will be published.', 'wp-job-manager' ),
+				'type'                => 'date',
+				'required'            => false,
+				'placeholder'         => '',
+				'priority'            => '6.5',
+				'restrict_past_dates' => true,
 			];
 		}
 
@@ -443,7 +466,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	protected function validate_fields( $values ) {
 		$attachment_validation = $this->validate_attachment_ownership( $values );
 		if ( is_wp_error( $attachment_validation ) ) {
-			throw new Exception( $attachment_validation->get_error_message() );
+			throw new Exception( $attachment_validation->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 		}
 
 		foreach ( $this->fields as $group_key => $group_fields ) {
@@ -494,28 +517,29 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 								$baseurl = wp_upload_dir()['baseurl'];
 
 								if ( $reject_external_files && 0 !== strpos( $file_url, $baseurl ) ) {
-									throw new Exception( __( 'Invalid image path.', 'wp-job-manager' ) );
+									throw new Exception( __( 'Invalid image path.', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 								}
 							}
 
 							// Check mime types.
 							if ( ! empty( $field['allowed_mime_types'] ) ) {
-								$file_url  = current( explode( '?', $file_url ) );
+								// Neither the query string nor the fragment is part of the file name.
+								$file_url  = current( preg_split( '/[?#]/', (string) $file_url ) );
 								$file_info = wp_check_filetype( $file_url );
 
 								if ( ! is_numeric( $file_url ) && $file_info && ! in_array( $file_info['type'], $field['allowed_mime_types'], true ) ) {
 									// translators: Placeholder %1$s is field label; %2$s is the file mime type; %3$s is the allowed mime-types.
-									throw new Exception( sprintf( __( '"%1$s" (filetype %2$s) needs to be one of the following file types: %3$s', 'wp-job-manager' ), $field['label'], $file_info['ext'], implode( ', ', array_keys( $field['allowed_mime_types'] ) ) ) );
+									throw new Exception( sprintf( __( '"%1$s" (filetype %2$s) needs to be one of the following file types: %3$s', 'wp-job-manager' ), $field['label'], $file_info['ext'], implode( ', ', array_keys( $field['allowed_mime_types'] ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 								}
 							}
 
-							// Attachment IDs are validated for ownership in validate_attachment_ownership().
+							// File values are validated for ownership in validate_attachment_ownership().
 							if ( is_numeric( $file_url ) ) {
 								continue;
 							}
 							$file_url = esc_url( $file_url, [ 'http', 'https' ] );
 							if ( empty( $file_url ) ) {
-								throw new Exception( __( 'Invalid attachment provided.', 'wp-job-manager' ) );
+								throw new Exception( __( 'Invalid attachment provided.', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 							}
 						}
 					}
@@ -561,18 +585,18 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 				switch ( $allowed_application_method ) {
 					case 'email':
 						if ( ! $is_valid || ! is_email( $values['job']['application'] ) ) {
-							throw new Exception( __( 'Please enter a valid application email address', 'wp-job-manager' ) );
+							throw new Exception( __( 'Please enter a valid application email address', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 						}
 						break;
 					case 'url':
 						if ( ! $is_valid || ! filter_var( $values['job']['application'], FILTER_VALIDATE_URL ) ) {
-							throw new Exception( __( 'Please enter a valid application URL', 'wp-job-manager' ) );
+							throw new Exception( __( 'Please enter a valid application URL', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 						}
 						break;
 					default:
 						if ( ! is_email( $values['job']['application'] ) ) {
 							if ( ! $is_valid || ! filter_var( $values['job']['application'], FILTER_VALIDATE_URL ) ) {
-								throw new Exception( __( 'Please enter a valid application email address or URL', 'wp-job-manager' ) );
+								throw new Exception( __( 'Please enter a valid application email address or URL', 'wp-job-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Filtered where it is printed.
 							}
 						}
 						break;
@@ -710,25 +734,60 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	 */
 	public function submit_handler() {
 		try {
-			// Init fields.
-			$this->init_fields();
-
-			// Get posted values.
-			$values = $this->get_posted_fields();
-
 			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Input is used safely. Nonce checked below when possible.
-			$input_create_account_username        = isset( $_POST['create_account_username'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_username'] ) ) : false;
-			$input_create_account_password        = isset( $_POST['create_account_password'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_password'] ) ) : false;
-			$input_create_account_password_verify = isset( $_POST['create_account_password_verify'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_password_verify'] ) ) : false;
-			$input_create_account_email           = isset( $_POST['create_account_email'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_email'] ) ) : false;
-			$is_saving_draft                      = $this->can_continue_later() && ! empty( $_POST['save_draft'] );
+			$is_saving_draft = $this->can_continue_later() && ! empty( $_POST['save_draft'] );
 
 			if ( empty( $_POST['submit_job'] ) && ! $is_saving_draft ) {
 				return;
 			}
 			// phpcs:enable WordPress.Security.NonceVerification.Missing
 
+			// Check the request before reading the posted fields.
 			$this->check_submit_form_nonce_field();
+
+			if ( ! job_manager_user_can_post_job() && ! job_manager_user_can_edit_job( $this->job_id ) ) {
+				if ( is_user_logged_in() ) {
+					throw new Exception( __( 'You do not have permission to post a listing.', 'wp-job-manager' ) );
+				}
+
+				throw new Exception( __( 'You must be signed in to post a new listing.', 'wp-job-manager' ) );
+			}
+
+			/**
+			 * Validate the job submission request before the posted fields are read.
+			 *
+			 * Reading the posted fields writes any uploaded files, so checks that gate the
+			 * submission as a whole — the captcha, the agreement checkbox — belong on this
+			 * filter, not on `submit_job_form_validate_fields`, which runs after the files
+			 * are already on disk.
+			 *
+			 * @since 2.4.10
+			 *
+			 * @param bool|WP_Error $is_valid        Whether the request is valid.
+			 * @param bool          $is_saving_draft Whether the submission is a draft save.
+			 */
+			$request_validation = apply_filters( 'submit_job_form_validate_request', true, $is_saving_draft );
+
+			if ( is_wp_error( $request_validation ) ) {
+				throw new Exception( $request_validation->get_error_message() );
+			}
+
+			// Init fields.
+			$this->init_fields();
+
+			// Get posted values.
+			$values = $this->get_posted_fields();
+
+			// Keep an attachment the submitter may not use out of the re-rendered form, so a
+			// validation failure cannot echo a foreign attachment's file URL back to them.
+			$this->scrub_unusable_attachment_field_values();
+
+			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Input is used safely. Nonce checked above when possible.
+			$input_create_account_username        = isset( $_POST['create_account_username'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_username'] ) ) : false;
+			$input_create_account_password        = isset( $_POST['create_account_password'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_password'] ) ) : false;
+			$input_create_account_password_verify = isset( $_POST['create_account_password_verify'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_password_verify'] ) ) : false;
+			$input_create_account_email           = isset( $_POST['create_account_email'] ) ? sanitize_text_field( wp_unslash( $_POST['create_account_email'] ) ) : false;
+			// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 			// Validate fields.
 			if ( $is_saving_draft ) {
@@ -946,14 +1005,15 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 	}
 
 	/**
-	 * Validates that every attachment referenced by ID in the posted file fields is owned by
-	 * (or editable by) the current user.
+	 * Validates that every file referenced in the posted file fields — by attachment ID or by
+	 * URL — is owned by (or usable by) the current user.
 	 *
 	 * Shared by the normal ({@see validate_fields()}) and the draft-save submission paths so a
 	 * draft save cannot bind another user's attachment (e.g. as a company logo / featured image)
 	 * — the draft path skips validate_fields() and would otherwise reach the sink unchecked.
 	 *
-	 * @since $$next-version$$
+	 * @since 2.4.6
+	 * @since 2.4.10 URL values are validated too, not only attachment IDs.
 	 *
 	 * @param array $values Submitted input values.
 	 * @return bool|WP_Error True when all referenced attachments are authorized, WP_Error otherwise.
@@ -970,8 +1030,48 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 				foreach ( array_filter( $file_urls ) as $file_url ) {
 					if ( is_numeric( $file_url ) ) {
 						$attachment_id = absint( $file_url );
-						if ( $attachment_id && ! $this->is_attachment_authorized_for_current_user( $attachment_id ) ) {
-							return new WP_Error( 'validation-error', __( 'Invalid attachment provided.', 'wp-job-manager' ) );
+
+						if ( ! $attachment_id ) {
+							continue;
+						}
+
+						// The last two allowances are only safe because both consult server-side
+						// state, never the request: $this->job_id is set only for a listing the
+						// current user may edit (or is mid-submitting), and the user meta is
+						// written by this class only after this same check passed. They permit
+						// reusing a value already offered back to the submitter, NOT an arbitrary
+						// foreign ID — do not loosen either to accept request-supplied values.
+						//
+						// The existence check gates all three: a numeric ID that no longer resolves
+						// to an attachment (the media item was deleted) would otherwise pass on a
+						// stale saved value, fail silently at the sink — set_post_thumbnail()
+						// ignores a dead ID — and then be written straight back to the saved value,
+						// so the listing would publish with no logo and never self-heal.
+						if ( ! $this->is_usable_attachment( $attachment_id, $group_key, $key ) ) {
+							// Tell the submitter how to recover. The rejected value is one the form
+							// offered them (a saved logo), so "invalid" alone leaves them stuck.
+							return new WP_Error(
+								'validation-error',
+								sprintf(
+									// translators: Placeholder %s is the label of the file field, e.g. "Company Logo".
+									__( 'The saved file for "%s" is no longer available to use. Please upload it again, or remove it, and resubmit.', 'wp-job-manager' ),
+									$field['label']
+								)
+							);
+						}
+					} else {
+						$file_url = esc_url( (string) $file_url, [ 'http', 'https' ] );
+
+						// An empty escape result is rejected by validate_fields(), and create_attachment() drops it.
+						if ( '' !== $file_url && ! $this->is_usable_file_url( $file_url, $group_key, $key ) ) {
+							return new WP_Error(
+								'validation-error',
+								sprintf(
+									// translators: Placeholder %s is the label of the file field, e.g. "Company Logo".
+									__( 'The saved file for "%s" is no longer available to use. Please upload it again, or remove it, and resubmit.', 'wp-job-manager' ),
+									$field['label']
+								)
+							);
 						}
 					}
 				}
@@ -979,6 +1079,121 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether the current user may reference the given file URL in a file field: it has to be
+	 * already saved on the listing being edited, be a file the current visitor uploaded through
+	 * a WP Job Manager form, or resolve to a media library attachment they may use.
+	 *
+	 * Unlike numeric values, which always reference media library attachments, a file field URL
+	 * usually names a fresh upload that only becomes an attachment when the listing is saved —
+	 * so ownership has to be established from the upload itself, not from the media library.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @param string $file_url  File URL, escaped by `esc_url()`.
+	 * @param string $group_key Field group key.
+	 * @param string $key       Field key.
+	 * @return bool
+	 */
+	protected function is_usable_file_url( $file_url, $group_key, $key ) {
+		if ( $this->is_existing_listing_file_url( $file_url, $key ) ) {
+			return true;
+		}
+
+		if ( job_manager_is_submitter_uploaded_file( $file_url ) ) {
+			return true;
+		}
+
+		// A URL that resolves to a media library attachment may be used under the same rules
+		// as a numeric attachment reference.
+		$attachment_id = attachment_url_to_postid( $file_url );
+
+		return $attachment_id && $this->is_usable_attachment( $attachment_id, $group_key, $key );
+	}
+
+	/**
+	 * Determines whether a file URL is already the persisted value of a file field on the
+	 * listing currently being edited. Like {@see is_existing_listing_attachment()}, this
+	 * carries a value forward that is already bound to a listing the current user may edit,
+	 * not an arbitrary request-supplied URL: $this->job_id is set only for a listing the
+	 * current user may edit or is mid-submitting.
+	 *
+	 * @since 2.4.10
+	 *
+	 * @param string $file_url File URL, escaped by `esc_url()`.
+	 * @param string $key      Field key.
+	 * @return bool
+	 */
+	protected function is_existing_listing_file_url( $file_url, $key ) {
+		if ( ! $this->job_id ) {
+			return false;
+		}
+
+		$existing = get_post_meta( $this->job_id, '_' . $key, true );
+		$existing = is_array( $existing ) ? $existing : [ $existing ];
+		$existing = array_map( 'esc_url', array_filter( $existing, 'is_string' ) );
+
+		return in_array( $file_url, $existing, true );
+	}
+
+	/**
+	 * Whether the current user may reference the given attachment ID in a file field,
+	 * either because they own it / can edit it or because the form legitimately offered
+	 * it back to them (an existing listing attachment or a saved company value). Gated on
+	 * the attachment still existing.
+	 *
+	 * @since 2.4.7
+	 *
+	 * @param int    $attachment_id Attachment post ID.
+	 * @param string $group_key     Field group key.
+	 * @param string $key           Field key.
+	 * @return bool
+	 */
+	protected function is_usable_attachment( $attachment_id, $group_key, $key ) {
+		return 'attachment' === get_post_type( $attachment_id )
+			&& (
+				$this->is_attachment_authorized_for_current_user( $attachment_id )
+				|| $this->is_existing_listing_attachment( $attachment_id, $key )
+				|| $this->is_saved_user_attachment( $attachment_id, $group_key, $key )
+			);
+	}
+
+	/**
+	 * Blanks file-field values the current user may not use before the form is
+	 * re-rendered.
+	 *
+	 * A validation failure re-renders the submit form with the posted values, and
+	 * templates/form-fields/uploaded-file-html.php resolves a numeric file value to its
+	 * attachment URL with no authorization check. A submitter could therefore post a
+	 * foreign attachment ID as `current_<field>`, have validation refuse it, and read the
+	 * refused attachment's file URL back from the re-rendered form — reaching media that
+	 * WordPress itself withholds (e.g. an attachment parented to a private post). Dropping
+	 * the unusable value from the rendered field state closes that path while leaving the
+	 * validation message intact (it reads the untouched $values).
+	 *
+	 * @since 2.4.7
+	 */
+	protected function scrub_unusable_attachment_field_values() {
+		foreach ( $this->fields as $group_key => $group_fields ) {
+			foreach ( $group_fields as $key => $field ) {
+				if ( 'file' !== $field['type'] || ! isset( $field['value'] ) ) {
+					continue;
+				}
+
+				$is_array = is_array( $field['value'] );
+				$values   = $is_array ? $field['value'] : [ $field['value'] ];
+
+				foreach ( $values as $index => $value ) {
+					if ( is_numeric( $value ) && absint( $value ) && ! $this->is_usable_attachment( absint( $value ), $group_key, $key ) ) {
+						unset( $values[ $index ] );
+					}
+				}
+
+				$this->fields[ $group_key ][ $key ]['value'] = $is_array ? array_values( $values ) : ( reset( $values ) ?: '' );
+			}
+		}
 	}
 
 	/**
@@ -1001,13 +1216,90 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 			return false;
 		}
 
-		// The user owns the attachment (the normal case: they uploaded it).
-		if ( get_current_user_id() === (int) $attachment->post_author ) {
+		// The user owns the attachment (the normal case: they uploaded it). User 0 never owns
+		// anything: guest uploads are stored with post_author 0 and a logged-out visitor's ID
+		// is also 0, which must not make every guest the owner of every guest upload. A guest's
+		// own files are covered by the per-visitor upload record and by the listing they are
+		// mid-submitting ({@see is_existing_listing_attachment()}).
+		$user_id = get_current_user_id();
+		if ( $user_id && $user_id === (int) $attachment->post_author ) {
 			return true;
 		}
 
 		// Or has the capability to edit it (e.g. an admin editing another user's listing).
 		return current_user_can( 'edit_post', $attachment_id );
+	}
+
+	/**
+	 * Determines whether an attachment is already the persisted value of a file
+	 * field on the listing currently being edited.
+	 *
+	 * A user who passed the edit-permission gate for a listing ($this->job_id is
+	 * only set for listings the current user may edit or is mid-submitting) is
+	 * allowed to carry that listing's existing attachment forward on save, even
+	 * when they are not the attachment's author — e.g. when a site admin uploaded
+	 * or replaced the logo on their behalf. This is not an arbitrary foreign ID:
+	 * it is the value already bound to a listing the user is authorized to edit.
+	 *
+	 * @since 2.4.6
+	 *
+	 * @param int    $attachment_id Attachment post ID.
+	 * @param string $key           Field key (e.g. 'company_logo').
+	 * @return bool True when the attachment is the listing's existing value for the field.
+	 */
+	protected function is_existing_listing_attachment( $attachment_id, $key ) {
+		if ( ! $this->job_id ) {
+			return false;
+		}
+
+		// Mirrors how the edit form pre-populates the field value in get_fields().
+		if ( 'company_logo' === $key && has_post_thumbnail( $this->job_id ) ) {
+			$existing = get_post_thumbnail_id( $this->job_id );
+		} else {
+			$existing = get_post_meta( $this->job_id, '_' . $key, true );
+		}
+
+		$existing_ids = array_map( 'absint', is_array( $existing ) ? $existing : [ $existing ] );
+
+		return in_array( absint( $attachment_id ), $existing_ids, true );
+	}
+
+	/**
+	 * Determines whether an attachment is the current user's own saved value for a
+	 * company field, as persisted by one of their previous submissions.
+	 *
+	 * A new submission has no listing to read from, so it pre-populates the company
+	 * fields from the submitter's user meta ({@see submit()}) — their saved company
+	 * logo is offered back to them on the next listing. That meta is written by this
+	 * class alone ({@see update_job_data()}) and only after this same ownership check
+	 * has passed, so it records an attachment the user was already authorized to use,
+	 * even when they did not author it — e.g. a site admin uploaded or replaced the
+	 * logo on their listing. It is server-side state, not a request-supplied ID.
+	 *
+	 * @since 2.4.6
+	 *
+	 * @param int    $attachment_id Attachment post ID.
+	 * @param string $group_key     Field group. Only 'company' is pre-populated from user meta.
+	 * @param string $key           Field key (e.g. 'company_logo').
+	 * @return bool True when the attachment is the current user's saved value for the field.
+	 */
+	protected function is_saved_user_attachment( $attachment_id, $group_key, $key ) {
+		$user_id = get_current_user_id();
+
+		// Mirrors the scope of the user-meta pre-population in submit(): a new listing
+		// (no job_id), a logged-in submitter, the company group only. Editing reads from
+		// the listing instead — is_existing_listing_attachment() covers that path — and
+		// guests have no saved value to reuse. Keeping this no broader than the
+		// pre-population it mirrors is what stops it becoming a general-purpose bypass.
+		if ( $this->job_id || ! $user_id || 'company' !== $group_key ) {
+			return false;
+		}
+
+		$saved = get_user_meta( $user_id, '_' . $key, true );
+
+		$saved_ids = array_map( 'absint', is_array( $saved ) ? $saved : [ $saved ] );
+
+		return in_array( absint( $attachment_id ), $saved_ids, true );
 	}
 
 	/**
@@ -1039,26 +1331,32 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 
 		$attachment_url = sprintf( '%s://%s%s', $scheme, $host, $path );
 
-		$local_dirs     = [ $upload_dir['basedir'], WP_CONTENT_DIR, ABSPATH ];
-		$attachment_url = str_replace( [ $upload_dir['baseurl'], WP_CONTENT_URL, site_url( '/' ) ], $local_dirs, $attachment_url );
+		// A frontend upload always resolves to a file inside the uploads directory, so map
+		// only the uploads URL to its path and require the result to sit under it. Mapping
+		// WP_CONTENT_URL or site_url() as well would let a crafted URL such as
+		// site_url( '/wp-config.php' ) resolve to a path at the WordPress root that still
+		// passes a containment check against ABSPATH; that path is then stored verbatim in
+		// `_wp_attached_file`, relocating core's attachment-deletion fence out of
+		// wp-content/uploads and letting an arbitrary in-tree file be deleted with the
+		// attachment. Anything that does not map into the uploads directory — a remote
+		// origin, a scheme-relative //host/... URL, or an in-tree path elsewhere on disk —
+		// is not one of our uploads and is refused.
+		$uploads_basedir = trailingslashit( $upload_dir['basedir'] );
+		$attachment_url  = str_replace( trailingslashit( $upload_dir['baseurl'] ), $uploads_basedir, $attachment_url );
 		if ( empty( $attachment_url ) || ! is_string( $attachment_url ) ) {
 			return 0;
 		}
 
-		// Only attach files that resolve to a path under one of this site's own
-		// directories. After the mapping above a genuine upload becomes a local
-		// filesystem path; anything still pointing at a remote origin (including
-		// scheme-relative //host/... URLs) or at an arbitrary path elsewhere on
-		// disk is not one of our uploads, so we do not turn it into an attachment.
-		$is_local = false;
-		foreach ( array_filter( $local_dirs ) as $base ) {
-			if ( 0 === strpos( $attachment_url, trailingslashit( $base ) ) ) {
-				$is_local = true;
-				break;
-			}
-		}
-		if ( ! $is_local ) {
+		if ( 0 !== strpos( $attachment_url, $uploads_basedir ) ) {
 			return 0;
+		}
+
+		// Reuse an identical attachment the current user already owns rather than
+		// inserting a duplicate. Prevents unbounded Media Library growth from the
+		// same logo being uploaded on every submission.
+		$reusable_id = $this->find_reusable_attachment( $attachment_url );
+		if ( $reusable_id ) {
+			return $reusable_id;
 		}
 
 		$attachment = [
@@ -1077,11 +1375,56 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		$attachment_id = wp_insert_attachment( $attachment, $attachment_url, $this->job_id );
 
 		if ( ! is_wp_error( $attachment_id ) ) {
+			$hash = md5_file( $attachment_url );
+			if ( $hash ) {
+				update_post_meta( $attachment_id, self::ATTACHMENT_HASH_META_KEY, $hash );
+			}
 			wp_update_attachment_metadata( $attachment_id, wp_generate_attachment_metadata( $attachment_id, $attachment_url ) );
 			return $attachment_id;
 		}
 
 		return 0;
+	}
+
+	/**
+	 * Finds an existing attachment owned by the current user whose file content
+	 * matches the given local file, so an identical re-upload reuses it instead
+	 * of creating a duplicate.
+	 *
+	 * Reuse is scoped to the current user's own attachments: a guest (no user ID)
+	 * always gets a fresh attachment, and one user's upload can never be bound to
+	 * another user's attachment, preserving the attachment-ownership boundary.
+	 *
+	 * @since 2.4.6
+	 *
+	 * @param string $file_path Absolute path to the uploaded file.
+	 * @return int Attachment ID to reuse, or 0 when none matches.
+	 */
+	protected function find_reusable_attachment( $file_path ) {
+		$user_id = get_current_user_id();
+		if ( ! $user_id || ! is_file( $file_path ) ) {
+			return 0;
+		}
+
+		$hash = md5_file( $file_path );
+		if ( ! $hash ) {
+			return 0;
+		}
+
+		$existing = get_posts(
+			[
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'author'         => $user_id,
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'meta_key'       => self::ATTACHMENT_HASH_META_KEY, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'     => $hash, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			]
+		);
+
+		return empty( $existing ) ? 0 : absint( reset( $existing ) );
 	}
 
 	/**
@@ -1115,7 +1458,11 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 					} else {
 						set_post_thumbnail( $this->job_id, $attachment_id );
 					}
-					update_user_meta( get_current_user_id(), '_company_logo', $attachment_id );
+
+					// Guests have no saved company values; user 0 must not accumulate shared meta.
+					if ( is_user_logged_in() ) {
+						update_user_meta( get_current_user_id(), '_company_logo', $attachment_id );
+					}
 
 					// Save meta data.
 				} else {
@@ -1261,35 +1608,175 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		if ( ! empty( $_POST['continue'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Input is used safely.
 			$job = get_post( $this->job_id );
 
-			if ( in_array( $job->post_status, [ 'preview', 'expired' ], true ) ) {
-				// Re-validate the submission limit before promoting a listing for the
-				// first time. A `preview` listing is not yet counted, so the page-load
-				// check in WP_Job_Manager_Shortcodes::handle_redirects() is not enough on
-				// its own. Renewals of already-counted listings (e.g. `expired`) are
-				// exempt because publishing them does not increase the user's count.
-				if ( 'preview' === $job->post_status && ! job_manager_user_can_submit_job_listing() ) {
-					$this->add_error( __( 'You have reached the listing limit for your account and cannot publish this listing.', 'wp-job-manager' ) );
+			if ( $job instanceof WP_Post && in_array( $job->post_status, [ 'preview', 'expired' ], true ) ) {
+				// Renewals of already-counted listings (e.g. `expired`) publish directly:
+				// they do not increase the user's count, so they need neither the
+				// submission-limit re-check nor the lock that guards it. Only a first-time
+				// `preview` publish takes the serialized, limit-checked path below.
+				$submission_lock = null;
 
-					return;
+				try {
+					if ( 'preview' === $job->post_status && job_manager_user_submission_limit_active() ) {
+						// Serialize concurrent first-time publishes by the same user. A
+						// `preview` listing is not counted towards the submission limit, so
+						// without a lock two racing "continue" requests could each read a
+						// stale count and both pass the check below before either publishes.
+						// Best-effort: when the lock cannot be held the publish proceeds
+						// anyway, protected by the re-read below. When no limit is active
+						// there is nothing to protect, and this whole block is skipped.
+						$submission_lock = $this->acquire_submission_lock();
+
+						// Re-read the listing. A concurrent "continue" request may have
+						// published it while we waited on the lock; its clean_post_cache()
+						// ran in that other process, which cannot invalidate this request's
+						// in-process object cache — so drop the cached copy first, or the
+						// re-read returns the stale `preview` row and the limit check below
+						// wrongly counts the already-published listing against the user.
+						clean_post_cache( $this->job_id );
+						$job = get_post( $this->job_id );
+
+						if ( ! $job instanceof WP_Post || 'preview' !== $job->post_status ) {
+							$this->step ++;
+
+							return;
+						}
+
+						// Re-validate the submission limit before promoting a listing for the
+						// first time. A `preview` listing is not yet counted, so the page-load
+						// check in WP_Job_Manager_Shortcodes::handle_redirects() is not enough
+						// on its own.
+						if ( ! job_manager_user_can_submit_job_listing() ) {
+							$this->add_error( __( 'You have reached the listing limit for your account and cannot publish this listing.', 'wp-job-manager' ) );
+
+							return;
+						}
+					}
+
+					// Reset expiry.
+					delete_post_meta( $job->ID, '_job_expires' );
+
+					// Update job listing.
+					$update_job                = [];
+					$update_job['ID']          = $job->ID;
+					$update_job['post_status'] = apply_filters( 'submit_job_post_status', get_option( 'job_manager_submission_requires_approval' ) ? 'pending' : 'publish', $job );
+					$update_job['post_author'] = get_current_user_id();
+
+					$job_schedule_listing_date = get_post_meta( $job->ID, '_job_schedule_listing', true );
+					$this->apply_scheduled_date( $update_job, $job_schedule_listing_date );
+
+					wp_update_post( $update_job );
+				} finally {
+					// The lock spans wp_update_post()'s hooks, any of which may throw or
+					// exit; without the finally a leaked lock on a persistent connection
+					// would block this user's next publish attempt.
+					$this->release_submission_lock( $submission_lock );
 				}
-
-				// Reset expiry.
-				delete_post_meta( $job->ID, '_job_expires' );
-
-				// Update job listing.
-				$update_job                = [];
-				$update_job['ID']          = $job->ID;
-				$update_job['post_status'] = apply_filters( 'submit_job_post_status', get_option( 'job_manager_submission_requires_approval' ) ? 'pending' : 'publish', $job );
-				$update_job['post_author'] = get_current_user_id();
-
-				$job_schedule_listing_date = get_post_meta( $job->ID, '_job_schedule_listing', true );
-				$this->apply_scheduled_date( $update_job, $job_schedule_listing_date );
-
-				wp_update_post( $update_job );
 			}
 
 			$this->step ++;
 		}
+	}
+
+	/**
+	 * The per-user advisory lock name guarding the submission-limit critical section.
+	 *
+	 * The single definition of the lock name, so no caller hard-codes the scheme
+	 * independently.
+	 *
+	 * @since 2.4.7
+	 *
+	 * @return string
+	 */
+	private function submission_lock_name() {
+		global $wpdb;
+
+		$user_id = get_current_user_id();
+
+		// GET_LOCK names are scoped to the whole database server, not the schema. Two
+		// unrelated installs sharing a MySQL server (common on shared hosting) or sites
+		// in a multisite network would otherwise collide on a shared low user ID and
+		// serialize — or, because this fix fails closed, spuriously block — each other's
+		// publishes. Namespace by database name + table prefix. md5 keeps the result
+		// within MySQL's 64-character lock-name limit regardless of prefix length.
+		$scope = md5( $wpdb->dbname . '|' . $wpdb->prefix );
+
+		return 'wpjm_submit_' . $scope . '_' . $user_id;
+	}
+
+	/**
+	 * Acquires a short-lived per-user advisory lock around the submission-limit check.
+	 *
+	 * A `preview` listing is not counted towards the limit, so concurrent "continue"
+	 * requests could otherwise each pass job_manager_user_can_submit_job_listing() with a
+	 * stale count and all publish. Serializing the critical section per user closes that
+	 * race.
+	 *
+	 * Best-effort: on any failure — a backend without GET_LOCK (e.g. the SQLite
+	 * integration), a timeout behind a slow concurrent publish, or a transient database
+	 * error — this returns null and the caller proceeds without the lock, protected by
+	 * its re-read of the listing's status. Refusing to publish here would trade a narrow,
+	 * self-limiting race (a user briefly exceeding their own listing quota) for a
+	 * user-facing availability failure, which is the worse of the two.
+	 *
+	 * GET_LOCK is session-scoped, so this assumes acquire, publish and release all run on
+	 * the same database connection within the request — true for a standard single-server
+	 * $wpdb. Under connection-splitting drivers (HyperDB/LudicrousDB) the read may land on
+	 * a replica; the lock then degrades to best-effort and the publish still proceeds.
+	 *
+	 * @since 2.4.7
+	 *
+	 * @return string|null The held lock name, or null when no lock is held.
+	 */
+	protected function acquire_submission_lock() {
+		global $wpdb;
+
+		$lock_name = $this->submission_lock_name();
+
+		// GET_LOCK returns 1 on success, 0 on timeout and NULL on error. Only an exact '1'
+		// counts as held: the SQLite integration, which has no GET_LOCK, translates the
+		// statement to a truthy expression and returns '1=1' with no error, so a loose
+		// truthy check would treat an unheld lock as held. Any other result — timeout,
+		// error, or that SQLite sentinel — yields null and the caller proceeds without the
+		// lock (best-effort), rather than refusing to publish.
+		return '1' === $this->run_get_lock( $lock_name ) ? $lock_name : null;
+	}
+
+	/**
+	 * Runs the GET_LOCK query and returns its raw result. Isolated so tests can simulate
+	 * backends whose GET_LOCK result differs from MySQL's (e.g. the SQLite integration's
+	 * '1=1').
+	 *
+	 * @since 2.4.7
+	 *
+	 * @param string $lock_name Lock name.
+	 * @return string|null Raw GET_LOCK result.
+	 */
+	protected function run_get_lock( $lock_name ) {
+		global $wpdb;
+
+		// The short timeout bounds how long a racing request can pin a PHP worker behind a
+		// publish whose hooks run slowly; a loser that times out is caught by the caller's
+		// status re-read.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, cannot be cached.
+		return $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $lock_name, 2 ) );
+	}
+
+	/**
+	 * Releases a lock obtained via acquire_submission_lock().
+	 *
+	 * @since 2.4.7
+	 *
+	 * @param string|null $lock_name The lock name, or null when no lock was held.
+	 */
+	private function release_submission_lock( $lock_name ) {
+		if ( empty( $lock_name ) ) {
+			return;
+		}
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, cannot be cached.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
 	}
 
 	/**

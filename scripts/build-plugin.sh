@@ -22,9 +22,9 @@ fi
 
 # Step 4: Copy the current folder to the build folder, excluding undesired directories.
 # Strip the wp-job-manager/ prefix from exclude.lst so rsync can use it too.
-# Keep package.json/composer.* — they're needed for composer install.
+# Keep package.json/composer.lock — they're needed for composer install.
 # The freshly built assets/dist is copied as part of this step.
-sed 's|^wp-job-manager/||' scripts/exclude.lst | grep -v -E '^(package\.json|package-lock\.json|composer\.\*)$' > /tmp/rsync-exclude.lst
+sed 's|^wp-job-manager/||' scripts/exclude.lst | grep -v -E '^(package\.json|package-lock\.json|composer\.lock)$' > /tmp/rsync-exclude.lst
 rsync -av --progress . build/wp-job-manager --exclude build --exclude vendor --exclude-from /tmp/rsync-exclude.lst
 rm -f /tmp/rsync-exclude.lst
 

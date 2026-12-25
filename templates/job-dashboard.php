@@ -57,14 +57,18 @@ $submit_job_form_page_id = get_option( 'job_manager_submit_job_form_page_id' );
 		<?php if ( ! $jobs ) : ?>
 			<div
 				class="jm-dashboard-empty">
-				<?php echo Notice::dialog(
+				<?php
+				$empty_notice = Notice::dialog(
 					[
 						'message' => $search_input
 							// translators: Placeholder is the search term.
 							? sprintf( __( 'No results found for "%s".', 'wp-job-manager' ), $search_input )
 							: __( 'You do not have any active listings.', 'wp-job-manager' )
 					]
-				); ?>
+				);
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Filtered by the notice template.
+				echo $empty_notice;
+				?>
 			</div>
 		<?php else : ?>
 			<div class="jm-dashboard-header">
@@ -97,6 +101,7 @@ $submit_job_form_page_id = get_option( 'job_manager_submit_job_form_page_id' );
 								}
 							}
 
+							// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 							echo UI_Elements::actions_menu( $actions_html );
 							?>
 						</div>

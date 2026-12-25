@@ -30,10 +30,12 @@ $submit_job_form_page_id = get_option( 'job_manager_submit_job_form_page_id' );
 		</div>
 		<div class="actions">
 			<?php
-			echo UI_Elements::button( [
+			$view_button = UI_Elements::button( [
 				'url'   => get_permalink( $job->ID ),
 				'label' => __( 'View', 'wp-job-manager' ),
 			], 'jm-ui-button--link' );
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by UI_Elements.
+			echo $view_button;
 			?>
 		</div>
 	</div>
