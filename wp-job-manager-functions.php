@@ -1689,7 +1689,7 @@ function job_manager_upload_file( $file, $args = [] ) {
 			$uploaded_file->extension = substr( strrchr( $uploaded_file->name, '.' ), 1 );
 
 			job_manager_record_submitted_upload( $uploaded_file->url );
-			$result                   = $uploaded_file;
+			$result = $uploaded_file;
 		}
 	}
 
