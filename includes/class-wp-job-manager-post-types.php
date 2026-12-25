@@ -454,13 +454,13 @@ class WP_Job_Manager_Post_Types {
 		/**
 		 * Whether the job listing editor should be locked to a single Classic block.
 		 *
-		 * Defaults to false, allowing full use of the block editor for job listings,
-		 * the same as posts and pages.
+		 * Defaults to true, because the frontend submit and edit forms use the classic editor,
+		 * which can lose block content. Return false to allow full use of the block editor.
 		 *
-		 * @since 2.4.6
-		 * @param bool $template_lock Whether to lock the editor to a single Classic block.
+		 * @since $$next-version$$
+		 * @param bool $lock_to_classic_block Whether to lock the editor to a single Classic block.
 		 */
-		$lock_to_classic_block = apply_filters( 'job_manager_job_listing_template_lock', false );
+		$lock_to_classic_block = apply_filters( 'job_manager_job_listing_template_lock', true );
 
 		register_post_type(
 			self::PT_LISTING,
