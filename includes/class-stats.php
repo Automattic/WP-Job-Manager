@@ -219,7 +219,7 @@ class Stats {
 			strlen( $args['name'] ) > 50 ||
 			strlen( $args['group'] ) > 50 ||
 			empty( $args['post_id'] ) ||
-			! is_integer( $args['count'] ) ) {
+			! is_int( $args['count'] ) ) {
 			return false;
 		}
 
@@ -284,7 +284,7 @@ class Stats {
 			$query = $wpdb->prepare( $query, $params );
 		}
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared above.
 		return $wpdb->get_results( $query );
 	}
 }

@@ -12,6 +12,7 @@ sftp-config.json
 /vendor/
 /tmp/
 /build/
+/plugin-check.csv
 /assets/dist/
 /*.zip
 .idea
