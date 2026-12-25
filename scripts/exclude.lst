@@ -9,7 +9,7 @@ wp-job-manager/.jshintrc
 wp-job-manager/.prettierrc
 wp-job-manager/bin/*
 wp-job-manager/build/*
-wp-job-manager/composer.*
+wp-job-manager/composer.lock
 wp-job-manager/docs/*
 wp-job-manager/jest.config.js
 wp-job-manager/node_modules/*
@@ -21,7 +21,9 @@ wp-job-manager/psalm.xml
 wp-job-manager/scripts/*
 wp-job-manager/tests/*
 wp-job-manager/lib/usage-tracking/tests
+wp-job-manager/.git
 wp-job-manager/.git/*
+wp-job-manager/.githooks/*
 wp-job-manager/.github/*
 wp-job-manager/readme.md
 wp-job-manager/assets/dist/css/*.js
@@ -35,6 +37,10 @@ wp-job-manager/.claude/*
 wp-job-manager/.out-of-scope/*
 wp-job-manager/.phpunit.result.cache
 wp-job-manager/.wp-env.json
+wp-job-manager/.wp-env.plugin-check.json
+wp-job-manager/plugin-check.csv
+wp-job-manager/release.config.json
+wp-job-manager/CONTEXT.md
 wp-job-manager/.wp-env.tests.json
 wp-job-manager/blueprint.json
 wp-job-manager/Makefile

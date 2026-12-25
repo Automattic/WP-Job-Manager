@@ -5,6 +5,10 @@
  * @package wp-job-manager
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
 /**
  * Skip filled job listings.
  *
@@ -18,6 +22,18 @@ function wpjm_jetpack_skip_filled_job_listings( $skip_post, $post ) {
 	}
 
 	if ( is_position_filled( $post ) ) {
+		return true;
+	}
+
+	// Keep listings restricted by the View Job Capability out of the Jetpack sitemap: it is
+	// crawled anonymously, and an anonymous requester cannot satisfy a configured capability.
+	if ( ! job_manager_user_can_view_job_listing( $post->ID ) ) {
+		return true;
+	}
+
+	// A browse-capability restriction makes listing indexes non-public, and a sitemap is
+	// such an index.
+	if ( ! job_manager_user_can_browse_job_listings() ) {
 		return true;
 	}
 

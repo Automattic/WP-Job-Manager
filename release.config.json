@@ -5,5 +5,14 @@
 	"versionConstant": "JOB_MANAGER_VERSION",
 	"readme": "readme.txt",
 	"bumpPackageJson": true,
-	"nextVersionPlaceholder": true
+	"nextVersionPlaceholder": true,
+	"pluginCheckIgnoreCodes": [
+		"WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound",
+		"WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound",
+		"WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound",
+		"WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound",
+		"plugin_updater_detected",
+		"trademarked_term",
+		"update_modification_detected"
+	]
 }
