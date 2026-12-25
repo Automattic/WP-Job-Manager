@@ -160,7 +160,7 @@ class WP_Job_Manager_Writepanels {
 			add_meta_box( \WP_Job_Manager_Post_Types::TAX_LISTING_TYPE, $job_listing_type->labels->menu_name, [ $this, 'job_type_single_meta_box' ], \WP_Job_Manager_Post_Types::PT_LISTING, 'side', 'core', [ 'taxonomy' => \WP_Job_Manager_Post_Types::TAX_LISTING_TYPE ] );
 		}
 
-		if ( ! get_option( 'job_manager_enable_remote_position' ) || 0 === intval( wp_count_terms( \WP_Job_Manager_Post_Types::TAX_WORKPLACE_TYPE ) ) ) {
+		if ( ! get_option( 'job_manager_enable_remote_position' ) || 0 === intval( wp_count_terms( [ 'taxonomy' => \WP_Job_Manager_Post_Types::TAX_WORKPLACE_TYPE ] ) ) ) {
 			remove_meta_box( 'job_listing_workplace_typediv', \WP_Job_Manager_Post_Types::PT_LISTING, 'side' );
 		} else {
 			remove_meta_box( 'job_listing_workplace_typediv', \WP_Job_Manager_Post_Types::PT_LISTING, 'side' );

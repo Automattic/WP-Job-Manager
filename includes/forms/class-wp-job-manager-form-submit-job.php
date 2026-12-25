@@ -412,7 +412,7 @@ class WP_Job_Manager_Form_Submit_Job extends WP_Job_Manager_Form {
 		} else {
 			unset( $this->fields['job']['job_salary'], $this->fields['job']['job_salary_currency'], $this->fields['job']['job_salary_unit'] );
 		}
-		if ( ! get_option( 'job_manager_enable_remote_position' ) || 0 === intval( wp_count_terms( \WP_Job_Manager_Post_Types::TAX_WORKPLACE_TYPE ) ) ) {
+		if ( ! get_option( 'job_manager_enable_remote_position' ) || 0 === intval( wp_count_terms( [ 'taxonomy' => \WP_Job_Manager_Post_Types::TAX_WORKPLACE_TYPE ] ) ) ) {
 			unset( $this->fields['job']['workplace_type'] );
 		}
 
