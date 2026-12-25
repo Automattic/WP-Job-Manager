@@ -50,6 +50,8 @@ do_action( 'single_job_listing_meta_before' ); ?>
 		<li class="position-filled"><?php esc_html_e( 'This position has been filled', 'wp-job-manager' ); ?></li>
 	<?php elseif ( ! candidates_can_apply() && 'preview' !== $post->post_status ) : ?>
 		<li class="listing-expired"><?php esc_html_e( 'Applications have closed', 'wp-job-manager' ); ?></li>
+	<?php elseif ( get_the_job_application_deadline() ) : ?>
+		<li class="application-deadline"><?php the_job_application_deadline(); ?></li>
 	<?php endif; ?>
 
 	<?php do_action( 'single_job_listing_meta_end' ); ?>
