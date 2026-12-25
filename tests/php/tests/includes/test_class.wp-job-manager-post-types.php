@@ -103,7 +103,7 @@ class WP_Test_WP_Job_Manager_Post_Types extends WPJM_BaseTest {
 			$this->assertTrue( in_the_loop(), 'In the loop' );
 			$this->assertEquals( \WP_Job_Manager_Post_Types::PT_LISTING, $post->post_type, 'Result is a job listing' );
 
-			$post_content_filtered = $instance->job_content( $post->post_content );
+			$post_content_filtered = $instance->restore_single_job_content( $instance->job_content( $post->post_content ) );
 			$this->assertNotEquals( $post->post_content, $post_content_filtered );
 			$this->assertStringContainsString( '<div class="single_job_listing"', $post_content_filtered );
 
@@ -943,20 +943,11 @@ class WP_Test_WP_Job_Manager_Post_Types extends WPJM_BaseTest {
 		while ( $jobs->have_posts() ) {
 			$jobs->the_post();
 
-			if ( function_exists('wp_robots') ) {
-				$instance->noindex_expired_filled_job_listings();
-				ob_start();
-				$wp_robots = wp_robots();
-				$result = ob_get_clean();
-				$this->assertNotFalse( strpos( $result, 'noindex' ) );
-			} else {
-				$desired_result = $this->get_wp_no_robots();
-				$post = get_post();
-				ob_start();
-				$instance->noindex_expired_filled_job_listings();
-				$result = ob_get_clean();
-				$this->assertEquals( $desired_result, $result );
-			}
+			$instance->noindex_expired_filled_job_listings();
+			ob_start();
+			wp_robots();
+			$result = ob_get_clean();
+			$this->assertStringContainsString( 'noindex', $result );
 		}
 	}
 
@@ -1086,12 +1077,6 @@ class WP_Test_WP_Job_Manager_Post_Types extends WPJM_BaseTest {
 		);
 
 		$this->assertFalse( wpjm_output_job_listing_structured_data( $job_id ) );
-	}
-
-	protected function get_wp_no_robots() {
-		ob_start();
-		wp_no_robots();
-		return ob_get_clean();
 	}
 
 	protected function assertNotHasRssItem( $items, $post_id ) {

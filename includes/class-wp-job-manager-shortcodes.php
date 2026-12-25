@@ -534,6 +534,9 @@ class WP_Job_Manager_Shortcodes {
 			$atts
 		);
 
+		// The ID must be a listing's ID: a query for ID 0 is a query for every listing.
+		$atts['id'] = absint( $atts['id'] );
+
 		if ( ! $atts['id'] ) {
 			return null;
 		}
@@ -555,7 +558,9 @@ class WP_Job_Manager_Shortcodes {
 				// content-single-job_listing.php so a password-protected (or capability-restricted)
 				// listing doesn't leak its title via the H1 before the template's access-denied notice.
 				if ( ( ! post_password_required() || is_super_admin() ) && job_manager_user_can_view_job_listing( get_the_ID() ) ) {
-					echo '<h1>' . wp_kses_post( wpjm_get_the_job_title() ) . '</h1>';
+					echo '<h1>';
+					wpjm_the_job_title();
+					echo '</h1>';
 				}
 				get_job_manager_template_part( 'content-single', \WP_Job_Manager_Post_Types::PT_LISTING );
 			}
@@ -583,6 +588,17 @@ class WP_Job_Manager_Shortcodes {
 			],
 			$atts
 		);
+
+		// An ID that isn't a listing's ID shows nothing. It must not fall through as "an ID was
+		// given": a query for ID 0 is a query for every listing.
+		if ( $atts['id'] && ! absint( $atts['id'] ) ) {
+			return '';
+		}
+
+		// A random summary lists listings; a summary by ID shows one listing, gated on view in the template.
+		if ( ! $atts['id'] && ! job_manager_user_can_browse_job_listings() ) {
+			return '';
+		}
 
 		ob_start();
 
@@ -638,20 +654,20 @@ class WP_Job_Manager_Shortcodes {
 			],
 			$atts
 		);
-		$id       = $new_atts['id'];
+		// The ID must be a listing's ID: a query for ID 0 is a query for every listing.
+		$id = absint( $new_atts['id'] );
+
+		if ( ! $id ) {
+			return '';
+		}
 
 		ob_start();
 
 		$args = [
 			'post_type'   => \WP_Job_Manager_Post_Types::PT_LISTING,
 			'post_status' => 'publish',
+			'p'           => $id,
 		];
-
-		if ( ! $id ) {
-			return '';
-		} else {
-			$args['p'] = absint( $id );
-		}
 
 		$jobs = new WP_Query( $args );
 
@@ -660,7 +676,7 @@ class WP_Job_Manager_Shortcodes {
 				$jobs->the_post();
 				// Don't expose application details for a password-protected listing (same guard as
 				// WP_Job_Manager_Post_Types::job_content()); the [job_apply] shortcode bypasses that filter.
-				if ( post_password_required() && ! is_super_admin() ) {
+				if ( ( post_password_required() && ! is_super_admin() ) || ! job_manager_user_can_view_job_listing( get_the_ID() ) ) {
 					continue;
 				}
 				$apply = get_the_job_application_method();

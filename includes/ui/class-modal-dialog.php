@@ -77,25 +77,23 @@ class Modal_Dialog {
 	 */
 	public function render( $content ) {
 		$id          = $this->id;
-		$close_label = __( 'Close', 'wp-job-manager' );
+		$close_label = esc_attr__( 'Close', 'wp-job-manager' );
 
 		$class   = esc_attr( $this->options['class'] ?? '' );
 		$style   = esc_attr( $this->options['style'] ?? '' );
 		$content = str_replace( '{close}', $id . '.close(); event.preventDefault();', $content );
 
-		return <<<HTML
-<dialog class="jm-dialog" id="{$id}">
+		return '<dialog class="jm-dialog" id="' . $id . '">
 	<div class="jm-dialog-open">
-		<div class="jm-dialog-backdrop" onclick="{$id}.close()"></div>
-		<div class="jm-dialog-modal {$class}" style="{$style}">
+		<div class="jm-dialog-backdrop" onclick="' . $id . '.close()"></div>
+		<div class="jm-dialog-modal ' . $class . '" style="' . $style . '">
 			<div class="jm-dialog-modal-container">
-				<div class="jm-dialog-modal-content">{$content}</div>
-				<a href="#" role="button" class="jm-ui-button--icon jm-dialog-close" onclick="{$id}.close();  event.preventDefault();" aria-label="{$close_label}"><span class="jm-ui-button__icon"></span></a>
+				<div class="jm-dialog-modal-content">' . $content . '</div>
+				<a href="#" role="button" class="jm-ui-button--icon jm-dialog-close" onclick="' . $id . '.close();  event.preventDefault();" aria-label="' . $close_label . '"><span class="jm-ui-button__icon"></span></a>
 			</div>
 		</div>
 	</div>
-</dialog>
-HTML;
+</dialog>';
 
 	}
 

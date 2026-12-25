@@ -2,9 +2,9 @@
 Contributors: mikejolley, automattic, adamkheckler, alexsanford1, annezazu, cena, chaselivingston, csonnek, davor.altman, donnapep, donncha, drawmyface, erania-pinnera, fjorgemota, jacobshere, jakeom, jeherve, jenhooks, jgs, jonryan, kraftbj, lamdayap, lschuyler, macmanx, nancythanki, orangesareorange, rachelsquirrel, renathoc, ryanc413, richardmtl, scarstocea
 Tags: jobs, careers, company, hiring, job board
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.4.8
+Stable tag: 2.4.13
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -150,50 +150,48 @@ Block themes have no classic Widgets screen, but you can still add the Recent Jo
 
 == Changelog ==
 
-### 2.4.8 - 2026-10-07
-* Fix job dashboard actions being silently ignored when the dashboard is rendered from a synced pattern, template or page builder; the configured Job Dashboard page is now honoured and declined actions show an error notice. (#3126)
-* Fix the geolocation filter not being honored when importing listings. (#3112)
-* Fix the reCAPTCHA deprecation notices naming a non-existent replacement method. (#3127)
-* Prevent resuming another user's job submission draft.
-* Scrub unusable attachment values on the edit-job form.
-* Apply the View Job Capability to taxonomy term feeds.
-* Apply the browse and view capabilities to listing archive queries.
-* Apply the listing capabilities to the Yoast, Jetpack and All in One SEO sitemaps.
-* Align REST single-listing route matching with WordPress core and withhold the guid in restricted responses.
-* Honour requested listing statuses by viewer capability in the [jobs] shortcode.
-* Update developer dependencies.
+### 2.4.13 - 2026-12-15
+* Fix: Security hardening for embedded posts in the company video and listing descriptions, and for listing titles.
+* Fix: Show the Flowplayer company video when it is printed outside the listing content.
 
-### 2.4.7 - 2026-09-03
-* Fix company logo rendering at full size in the Job Listings admin table on WordPress 7.1. (#3099)
-* Indicate WordPress 7.1 compatibility. (#3097)
-* Fix JobPosting structured data (JSON-LD) being HTML-escaped, so job titles and descriptions are read correctly by search engines. (#3101)
-* Fix a race condition that could allow the job submission limit to be exceeded. (#3013)
-* Apply the View Job Capability to the promoted-jobs REST endpoints.
-* Apply the View Job Capability to sitemaps.
-* Restrict frontend logo attachments to the uploads directory.
-* Clear unusable attachment values before re-rendering the job submission form.
-* Update developer dependencies.
+### 2.4.12 - 2026-11-16
+* Fix: Update extensions' filters when job results are restored after using the browser's Back button, and clear cached results in browsers that no longer fire `unload`.
+* Fix: Hardening for the company website, X and application links of submitted listings.
+* Change: The single job listing template is now rendered separately from the post content filters. Shortcodes are expanded only in the description of listings written by users who can edit job listings; shortcodes in other listing fields, in theme template overrides or added through template hooks are shown as text. Use the `job_manager_isolate_single_job_content` filter to restore the previous behaviour.
 
-### 2.4.6 - 2026-08-19
-* Allow reusing a submitter's saved company logo on a new listing (#3082)
-* Allow reusing a listing's existing logo on edit when authored by another user (#3060)
-* Fix notice dismiss button colliding with core styles (#3036)
-* Fix unreadable notice-banner button text on Settings (#3029)
-* Decode HTML entities in plain-text job title contexts (#3026)
-* Indicate WordPress 7.0 compatibility (#3015)
-* Verify the TLS certificate on the geocoding request (#3014)
-* Exclude password-protected listings from the promoted jobs feed (#3012)
-* Only accept a manual listing expiry from the gated admin edit (#3011)
-* Prevent the edit-job form from creating a new listing for an unauthorized or logged-out request.
+### 2.4.11 - 2026-11-13
+* Fix: Check the company video URL before building the player.
+* Fix: Keep restricted listing descriptions as text through later processing.
+* Fix: Display the salary and X / Twitter fields as the text that was entered.
+* Fix: Look up embeds for restricted listings with known providers only.
+* Fix: Show nothing in the single-listing shortcodes when the ID isn't a listing's ID.
 
-* Enforce company-logo attachment ownership when saving a job listing as a draft.
+### 2.4.10 - 2026-11-06
+* Fix: Keep uploaded files that another attachment still uses when a listing's attachment is deleted.
+* Fix: Don't copy a listing's edited and scheduled state when duplicating it.
+* Fix: Sanitize submitted descriptions the way listing content is displayed.
+* Fix: Display the company and location fields as the text that was entered.
+* Fix: Serve expired listings through the REST API the way the site displays them.
+* Fix: Show the company video player on listings whose media is restricted.
+* Fix: Check the captcha and terms agreement before processing the submitted fields.
+* Fix: Harden identity checks for logged-out visitors.
+* Fix: Remove iframes from restricted listing content.
+* Fix: Serve only published listings in the job listing feeds.
+* Fix: Apply the attachment usage rules to file URLs submitted through the frontend forms.
+* Fix: Keep the text written inside shortcodes when displaying restricted listing descriptions.
 
-* Apply the post-password check to the `[job]` and `[job_apply]` shortcodes.
-
-### 2.4.5 - 2026-07-01
-* Escape URLs in two sprintf href templates with esc_url() (#2996)
-* Validate attachment ownership when reusing a company logo by ID (#2995)
-* Honor restrictive filter_post_status=publish for logged-out visitors (#2994)
-
-### 2.4.4 - 2026-06-24
-* Fix: Restore the frontend styles and scripts that were missing from the 2.4.3 package. The 2.4.3 release was built without its compiled CSS and JavaScript, leaving the employer job dashboard unstyled and breaking frontend features such as the job application form. (#2990)
+### 2.4.9 - 2026-10-28
+* Fix the primary job dashboard action button overflowing its container. (#3092)
+* Fix the [jobs] shortcode adding extra paragraph and line break tags in block themes. (#3044)
+* Fix Save Draft not saving when reCAPTCHA v3 is enabled. (#3142)
+* Fix job listings not loading when WPML adds a language parameter to the site URL. (#3144)
+* Fix the job dashboard staying filtered after clearing the search field with the browser's clear button. (#3024)
+* Show an image preview for guest uploads in the job submission form. (#3145)
+* Keep the numbered pagination page in the URL, so reloading or going back returns to the same page. (#3038)
+* Allow past dates in date fields, and keep a listing's past expiry date when editing it. (#3033)
+* Only expand shortcodes, blocks and media embeds in job listing content whose author can edit job listings, wherever the listing is shown. Use the new `job_manager_job_description_allow_shortcodes` filter to restore the previous behavior.
+* Remove video and audio elements from job listing content by authors who can't edit job listings, and caption tracks from all job listing content. Media previews in the editor are also turned off for those listings.
+* Check submission permissions before processing uploaded files on the job submission form.
+* Require the submitting key to start a new submission from the job submission form.
+* Apply the browse capability to the random [job_summary] shortcode, and the view capability to the [job_apply] shortcode.
+* Don't copy a listing's promotion when duplicating it.
